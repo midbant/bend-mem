@@ -1367,13 +1367,13 @@ Term gfx_shutdown_run(Env env, Term *args, IoWork *work)
 static void __attribute__((constructor)) gfx_shutdown_use(void) { io_eff(CID(shutdown), gfx_shutdown_run); }
 
 #ifndef CID____src_gfx_vk_draw_rect
-#define CID____src_gfx_vk_draw_rect 0
+#define CID____src_gfx_vk_draw_rect UINT32_MAX
 #endif
 #ifndef CID____src_gfx_vk_draw_text
-#define CID____src_gfx_vk_draw_text 0
+#define CID____src_gfx_vk_draw_text UINT32_MAX
 #endif
 #ifndef CID____src_gfx_vk_draw_graph
-#define CID____src_gfx_vk_draw_graph 0
+#define CID____src_gfx_vk_draw_graph UINT32_MAX
 #endif
 
 static float gfx_bits_to_f32(uint32_t bits)
@@ -1395,7 +1395,9 @@ Term gfx_draw_rect_run(Env env, Term *args, IoWork *work)
 }
 static void __attribute__((constructor)) gfx_draw_rect_use(void)
 {
-    io_eff(CID(draw_rect), gfx_draw_rect_run);
+    uint32_t id = CID(draw_rect);
+    if (id != UINT32_MAX)
+        io_eff(id, gfx_draw_rect_run);
 }
 
 Term gfx_draw_text_run(Env env, Term *args, IoWork *work)
@@ -1413,7 +1415,9 @@ Term gfx_draw_text_run(Env env, Term *args, IoWork *work)
 }
 static void __attribute__((constructor)) gfx_draw_text_use(void)
 {
-    io_eff(CID(draw_text), gfx_draw_text_run);
+    uint32_t id = CID(draw_text);
+    if (id != UINT32_MAX)
+        io_eff(id, gfx_draw_text_run);
 }
 
 Term gfx_draw_graph_run(Env env, Term *args, IoWork *work)
@@ -1436,7 +1440,9 @@ Term gfx_draw_graph_run(Env env, Term *args, IoWork *work)
 }
 static void __attribute__((constructor)) gfx_draw_graph_use(void)
 {
-    io_eff(CID(draw_graph), gfx_draw_graph_run);
+    uint32_t id = CID(draw_graph);
+    if (id != UINT32_MAX)
+        io_eff(id, gfx_draw_graph_run);
 }
 
 static void vk_cmd_barrier_compute_to_draw(VkCommandBuffer cmd)
