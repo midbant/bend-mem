@@ -479,6 +479,8 @@ static int create_swapchain(VkGfxEntry *entry)
     return create_pipeline(entry);
 }
 
+static void gfx_vk_destroy_compute_for_device(VkDevice dev);
+
 static int create_device(VkGfxEntry *entry)
 {
     uint32_t extension_count = 0;
@@ -625,7 +627,10 @@ int gfx_init(uint32_t window, uint32_t *out)
             if (entry->image_available) vkDestroySemaphore(entry->device, entry->image_available, NULL);
             if (entry->render_finished) vkDestroySemaphore(entry->device, entry->render_finished, NULL);
             if (entry->command_pool) vkDestroyCommandPool(entry->device, entry->command_pool, NULL);
-            if (entry->device) vkDestroyDevice(entry->device, NULL);
+            if (entry->device) {
+                gfx_vk_destroy_compute_for_device(entry->device);
+                vkDestroyDevice(entry->device, NULL);
+            }
             if (entry->surface) vkDestroySurfaceKHR(entry->instance, entry->surface, NULL);
             if (entry->instance) vkDestroyInstance(entry->instance, NULL);
             entry->device = VK_NULL_HANDLE;
@@ -911,7 +916,10 @@ int gfx_shutdown(uint32_t handle)
     if (entry->image_available) vkDestroySemaphore(entry->device, entry->image_available, NULL);
     if (entry->render_finished) vkDestroySemaphore(entry->device, entry->render_finished, NULL);
     if (entry->command_pool) vkDestroyCommandPool(entry->device, entry->command_pool, NULL);
-    if (entry->device) vkDestroyDevice(entry->device, NULL);
+    if (entry->device) {
+        gfx_vk_destroy_compute_for_device(entry->device);
+        vkDestroyDevice(entry->device, NULL);
+    }
     if (entry->surface) vkDestroySurfaceKHR(entry->instance, entry->surface, NULL);
     if (entry->instance) vkDestroyInstance(entry->instance, NULL);
     entry->active = 0;
@@ -1063,6 +1071,41 @@ typedef struct GfxVkComputeSlot {
 } GfxVkComputeSlot;
 
 static GfxVkComputeSlot g_vk_compute[GFX_VK_MAX_COMPUTE_PIPELINES];
+
+static void gfx_vk_destroy_compute_for_device(VkDevice dev)
+{
+    if (dev == VK_NULL_HANDLE) return;
+    for (uint32_t i = 0; i < GFX_VK_MAX_COMPUTE_PIPELINES; ++i) {
+        GfxVkComputeSlot *slot = &g_vk_compute[i];
+        if (!slot->in_use || slot->device != dev) continue;
+        for (uint32_t b = 0; b < GFX_VK_MAX_COMPUTE_BINDINGS; ++b) {
+            if (slot->owned[b] && slot->buffers[b] != VK_NULL_HANDLE) {
+                vkDestroyBuffer(dev, slot->buffers[b], NULL);
+            }
+            if (slot->owned[b] && slot->owned_mem[b] != VK_NULL_HANDLE) {
+                vkFreeMemory(dev, slot->owned_mem[b], NULL);
+            }
+            slot->buffers[b] = VK_NULL_HANDLE;
+            slot->owned_mem[b] = VK_NULL_HANDLE;
+            slot->owned[b] = 0u;
+            slot->sizes[b] = 0;
+            slot->bound[b] = 0u;
+        }
+        if (slot->desc_pool != VK_NULL_HANDLE) {
+            vkDestroyDescriptorPool(dev, slot->desc_pool, NULL);
+        }
+        if (slot->pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(dev, slot->pipeline, NULL);
+        }
+        if (slot->pipe_layout != VK_NULL_HANDLE) {
+            vkDestroyPipelineLayout(dev, slot->pipe_layout, NULL);
+        }
+        if (slot->desc_layout != VK_NULL_HANDLE) {
+            vkDestroyDescriptorSetLayout(dev, slot->desc_layout, NULL);
+        }
+        memset(slot, 0, sizeof(*slot));
+    }
+}
 
 static int gfx_vk_alloc_ssbo(VkGfxEntry *entry, VkDeviceSize size, VkBuffer *out_buf, VkDeviceMemory *out_mem)
 {
