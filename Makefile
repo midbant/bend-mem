@@ -5,7 +5,7 @@ BEND_CFLAGS ?= -std=c11 -O2
 GLSLANG ?= glslangValidator
 NATIVE_LIBS ?= -lpthread -lm
 
-.PHONY: all clean test bench example-ecs example-gfx io-glfw gfx-gl gfx-vk
+.PHONY: all clean test bench example-ecs example-gfx io-glfw gfx-gl gfx-vk gpu-compute-100k
 
 all: build/mem_sys.o build/mem_handle.o build/ecs.o
 
@@ -62,6 +62,22 @@ build/gfx_ecs_demo_vk: examples/gfx_ecs_demo_vk.bend build/gfx_ecs_vk.vert.spv b
 	$(CC) $(BEND_CFLAGS) -I native build/gfx_ecs_demo_vk.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
 
 gfx-vk: build/gfx_ecs_demo_vk
+
+build/gpu_compute_100k.comp.spv: examples/gpu_compute_100k/particles.comp | build
+	$(GLSLANG) -V --target-env vulkan1.0 $< -o $@
+
+build/gpu_compute_100k.vert.spv: examples/gpu_compute_100k/particles.vert | build
+	$(GLSLANG) -V --target-env vulkan1.0 $< -o $@
+
+build/gpu_compute_100k.frag.spv: examples/gpu_compute_100k/particles.frag | build
+	$(GLSLANG) -V --target-env vulkan1.0 $< -o $@
+
+build/gpu_compute_100k_vk: examples/gpu_compute_100k/main.bend examples/gpu_compute_100k/snapshot.bend native/gpu_snapshot.c build/gpu_compute_100k.comp.spv build/gpu_compute_100k.vert.spv build/gpu_compute_100k.frag.spv src/gfx_vk.bend src/buffer.bend src/buffer.c src/arena.bend src/arena.c src/io.bend native/gfx_vk.c native/gfx.h native/buffer_bridge.h native/io_glfw.c native/io_bus.c native/mem_handle.c native/mem_sys.c | build
+	$(BEND) examples/gpu_compute_100k/main.bend -o build/gpu_compute_100k.c
+	$(CC) $(BEND_CFLAGS) -I native build/gpu_compute_100k.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
+
+gpu-compute-100k: build/gpu_compute_100k_vk
+
 
 example-gfx: build/gfx_ecs_demo
 	./build/gfx_ecs_demo
