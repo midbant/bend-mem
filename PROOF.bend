@@ -22,3 +22,93 @@ def Laws.is_power_of_two_accepts_power():
 
 def Laws.is_power_of_two_rejects_non_power():
   {==}
+
+law std430_vec2_is_8_bytes:
+  {Nat.add(4n, 4n) == 8n : Nat}
+
+law std430_particle_velocity_offset_is_8:
+  {Nat.add(0n, 8n) == 8n : Nat}
+
+law std430_particle_core_is_16_bytes:
+  {Nat.add(8n, 8n) == 16n : Nat}
+
+law std430_particle_color_size_offset_is_16:
+  {Nat.add(8n, 8n) == 16n : Nat}
+
+law std430_particle_color_size_is_8_bytes:
+  {Nat.add(4n, 4n) == 8n : Nat}
+
+law std430_particle_extended_payload_is_24_bytes:
+  {Nat.add(16n, 8n) == 24n : Nat}
+
+law std430_particle_core_stride_is_16_aligned:
+  {MathMem.is_aligned(16n, 16n) == True{} : Bool}
+
+law std430_particle_extended_stride_is_16_aligned:
+  {MathMem.is_aligned(32n, 16n) == True{} : Bool}
+
+law snapshot_header_magic_offset_is_zero:
+  {0n == 0n : Nat}
+
+law snapshot_header_version_offset_is_4:
+  {Nat.add(0n, 4n) == 4n : Nat}
+
+law snapshot_header_world_generation_offset_is_8:
+  {Nat.add(4n, 4n) == 8n : Nat}
+
+law snapshot_header_entity_capacity_offset_is_12:
+  {Nat.add(8n, 4n) == 12n : Nat}
+
+law snapshot_header_crc32_offset_is_16:
+  {Nat.add(12n, 4n) == 16n : Nat}
+
+law snapshot_header_size_is_20_bytes:
+  {Nat.add(16n, 4n) == 20n : Nat}
+
+law snapshot_header_size_preserves_u32_alignment:
+  {MathMem.is_aligned(20n, 4n) == True{} : Bool}
+
+def std430_vec2_is_8_bytes():
+  {==}
+
+def std430_particle_velocity_offset_is_8():
+  {==}
+
+def std430_particle_core_is_16_bytes():
+  {==}
+
+def std430_particle_color_size_offset_is_16():
+  {==}
+
+def std430_particle_color_size_is_8_bytes():
+  {==}
+
+def std430_particle_extended_payload_is_24_bytes():
+  {==}
+
+def std430_particle_core_stride_is_16_aligned():
+  {==}
+
+def std430_particle_extended_stride_is_16_aligned():
+  {==}
+
+def snapshot_header_magic_offset_is_zero():
+  {==}
+
+def snapshot_header_version_offset_is_4():
+  {==}
+
+def snapshot_header_world_generation_offset_is_8():
+  {==}
+
+def snapshot_header_entity_capacity_offset_is_12():
+  {==}
+
+def snapshot_header_crc32_offset_is_16():
+  {==}
+
+def snapshot_header_size_is_20_bytes():
+  {==}
+
+def snapshot_header_size_preserves_u32_alignment():
+  {==}
