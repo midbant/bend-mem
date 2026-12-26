@@ -30,7 +30,7 @@ def graph_count() -> U32:
         Unit <- IO.try(Unit, Buffer.write_f32(graph, index, next))
         shift_graph(U32.is_eq(U32.add(index, 1), 63), U32.add(index, 1), graph, latest)
 
-def handle_key(is_down: Bool, key: U32, buffer: U32) -> IO(Unit):
+def handle_key(is_down: Bool, key: U32, gfx: U32, buffer: U32) -> IO(Unit):
   match is_down:
     case True{}:
       match key:
@@ -47,7 +47,7 @@ def handle_key(is_down: Bool, key: U32, buffer: U32) -> IO(Unit):
     case False{}:
       IO.pure(Unit, Unit{})
 
-@unsafe def scan_events(done: Bool, +index: U32, +total: U32, +window: U32, +buffer: U32) -> IO(Unit):
+@unsafe def scan_events(done: Bool, +index: U32, +total: U32, +window: U32, +gfx: U32, +buffer: U32) -> IO(Unit):
   match done:
     case True{}:
       IO.pure(Unit, Unit{})
@@ -55,10 +55,10 @@ def handle_key(is_down: Bool, key: U32, buffer: U32) -> IO(Unit):
       do IO<Unit>:
         kind: U32 <- IO.try(U32, Io.event_type(window, index))
         key: U32 <- IO.try(U32, Io.event_key(window, index))
-        Unit <- handle_key(U32.is_eq(kind, 1), key, buffer)
-        scan_events(U32.is_eq(U32.add(index, 1), total), U32.add(index, 1), total, window, buffer)
+        Unit <- handle_key(U32.is_eq(kind, 1), key, gfx, buffer)
+        scan_events(U32.is_eq(U32.add(index, 1), total), U32.add(index, 1), total, window, gfx, buffer)
 
-@unsafe @unsafe def run_loop(closed: Bool, +window: U32, +arena: U32, +gfx: U32, +shader: U32, +pipeline: U32, +gpu_buffer: U32, +gpu_instance_buffer: U32, +graph: U32) -> IO(Unit):
+@unsafe def run_loop(closed: Bool, +window: U32, +arena: U32, +gfx: U32, +shader: U32, +pipeline: U32, +gpu_buffer: U32, +gpu_instance_buffer: U32, +graph: U32) -> IO(Unit):
   match closed:
     case True{}:
       IO.pure(Unit, Unit{})
@@ -79,7 +79,7 @@ def handle_key(is_down: Bool, key: U32, buffer: U32) -> IO(Unit):
         Unit <- IO.try(Unit, Gfx.draw_text(gfx, 26.0, 62.0, "S SAVE  L LOAD  CRC32", 4294967295))
         Unit <- IO.try(Unit, Gfx.draw_graph(gfx, 26.0, 82.0, 300.0, 34.0, graph, graph_count()))
         Unit <- IO.try(Unit, Gfx.end_frame(gfx))
-        Unit <- scan_events(U32.is_eq(event_count, 0), 0, event_count, window, gpu_buffer)
+        Unit <- scan_events(U32.is_eq(event_count, 0), 0, event_count, window, gfx, gpu_buffer)
         run_loop(U32.is_eq(should_close, 1), window, arena, gfx, shader, pipeline, gpu_buffer, gpu_instance_buffer, graph)
 
 def main() -> IO(Unit):
