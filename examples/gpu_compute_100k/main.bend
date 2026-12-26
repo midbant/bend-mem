@@ -36,11 +36,11 @@ def handle_key(is_down: Bool, key: U32, buffer: U32) -> IO(Unit):
       match key:
         case 83:
           do IO<Unit>:
-            bytes: U32 <- IO.try(U32, Snapshot.snapshot_save(buffer, "build/particles_100k.bin"))
+            bytes: U32 <- IO.try(U32, Snapshot.snapshot_save(gfx, buffer, "build/particles_100k.bin"))
             IO.print("GPU snapshot saved: " ++ U32.show(bytes) ++ " bytes (CRC32)")
         case 76:
           do IO<Unit>:
-            bytes: U32 <- IO.try(U32, Snapshot.snapshot_load(buffer, "build/particles_100k.bin"))
+            bytes: U32 <- IO.try(U32, Snapshot.snapshot_load(gfx, buffer, "build/particles_100k.bin"))
             IO.print("GPU snapshot loaded: " ++ U32.show(bytes) ++ " bytes (CRC32 verified)")
         case _:
           IO.pure(Unit, Unit{})
