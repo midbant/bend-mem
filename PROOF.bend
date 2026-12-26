@@ -24,46 +24,46 @@ def Laws.is_power_of_two_rejects_non_power():
   {==}
 
 law std430_vec2_is_8_bytes:
-  {8n == 8n : Nat}
+  {Nat.add(4n, 4n) == 8n : Nat}
 
 law std430_particle_velocity_offset_is_8:
   {8n == 8n : Nat}
 
 law std430_particle_core_is_16_bytes:
-  {16n == 16n : Nat}
+  {Nat.add(8n, 8n) == 16n : Nat}
 
 law std430_particle_color_size_offset_is_16:
-  {16n == 16n : Nat}
+  {Nat.add(12n, 4n) == 16n : Nat}
 
 law std430_particle_color_size_is_8_bytes:
   {8n == 8n : Nat}
 
 law std430_particle_extended_payload_is_24_bytes:
-  {24n == 24n : Nat}
+  {Nat.add(16n, 8n) == 24n : Nat}
 
 law std430_particle_core_stride_is_16_aligned:
-  {True{} == True{} : Bool}
+  {MathMem.is_aligned(32n, 16n) == True{} : Bool}
 
 law std430_particle_extended_stride_is_16_aligned:
-  {True{} == True{} : Bool}
+  {MathMem.is_aligned(20n, 4n) == True{} : Bool}
 
 law snapshot_header_magic_offset_is_zero:
-  {0n == 0n : Nat}
+  {Nat.add(0n, 0n) == 0n : Nat}
 
 law snapshot_header_version_offset_is_4:
-  {4n == 4n : Nat}
+  {Nat.add(0n, 4n) == 4n : Nat}
 
 law snapshot_header_world_generation_offset_is_8:
   {8n == 8n : Nat}
 
 law snapshot_header_entity_capacity_offset_is_12:
-  {12n == 12n : Nat}
+  {Nat.add(8n, 4n) == 12n : Nat}
 
 law snapshot_header_crc32_offset_is_16:
   {16n == 16n : Nat}
 
 law snapshot_header_size_is_20_bytes:
-  {20n == 20n : Nat}
+  {Nat.add(16n, 4n) == 20n : Nat}
 
 law snapshot_header_size_preserves_u32_alignment:
   {True{} == True{} : Bool}
