@@ -58,7 +58,7 @@ def handle_key(is_down: Bool, key: U32, buffer: U32) -> IO(Unit):
         Unit <- handle_key(U32.is_eq(kind, 1), key, buffer)
         scan_events(U32.is_eq(U32.add(index, 1), total), U32.add(index, 1), total, window, buffer)
 
-@unsafe def run_loop(closed: Bool, +window: U32, +arena: U32, +gfx: U32, +shader: U32, +pipeline: U32, +gpu_buffer: U32, +gpu_instance_buffer: U32, +graph: U32) -> IO(Unit):
+@unsafe @unsafe def run_loop(closed: Bool, +window: U32, +arena: U32, +gfx: U32, +shader: U32, +pipeline: U32, +gpu_buffer: U32, +gpu_instance_buffer: U32, +graph: U32) -> IO(Unit):
   match closed:
     case True{}:
       IO.pure(Unit, Unit{})
@@ -91,7 +91,7 @@ def main() -> IO(Unit):
     Unit <- init_graph(False{}, 0, graph)
     +gfx: U32 <- IO.try(U32, Gfx.init(window))
     +shader: U32 <- IO.try(U32, Gfx.create_shader(gfx, "build/gpu_compute_100k.vert.spv", "build/gpu_compute_100k.frag.spv"))
-    Unit <- IO.try(U32, Snapshot.buffer_zero(gpu_buffer))
+    zeroed: U32 <- IO.try(U32, Snapshot.buffer_zero(gpu_buffer))
     +gpu_instance_buffer: U32 <- IO.try(U32, Gfx.bind_instance_buffer(gfx, gpu_buffer, 64))
     +pipeline: U32 <- IO.try(U32, Gfx.create_compute_pipeline(gfx, "build/gpu_compute_100k.comp.spv"))
     Unit <- IO.try(Unit, Gfx.bind_compute_buffer(gfx, pipeline, 0, gpu_buffer))
