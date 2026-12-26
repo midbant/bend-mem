@@ -1,4 +1,5 @@
 #include "buffer_bridge.h"
+#include "gfx.h"
 
 #include <errno.h>
 #include <stdint.h>
@@ -68,13 +69,16 @@ static void __attribute__((constructor)) gpu_buffer_zero_use(void)
 #ifdef CID(snapshot_save)
 Term gpu_snapshot_save_run(Env env, Term *args, IoWork *work)
 {
+    int sync_code = gfx_sync_compute_buffer((uint32_t)args[0], (uint32_t)args[1], 1u);
+    if (sync_code != 0)
+        return gpu_snapshot_result(env, work, 0, sync_code);
     void *data = NULL;
     size_t size = 0;
     uint32_t stride = 0;
-    if (bend_buffer_view((uint32_t)args[0], &data, &size, &stride) != 0 || !data || size == 0)
+    if (bend_buffer_view((uint32_t)args[1], &data, &size, &stride) != 0 || !data || size == 0)
         return gpu_snapshot_result(env, work, 0, EINVAL);
     uint64_t path_size = 0;
-    char *path = io_cstr(env, args[1], &path_size);
+    char *path = io_cstr(env, args[2], &path_size);
     if (!path)
         return gpu_snapshot_result(env, work, 0, ENOMEM);
     GpuSnapshotHeader header = {
@@ -109,10 +113,10 @@ Term gpu_snapshot_load_run(Env env, Term *args, IoWork *work)
     void *data = NULL;
     size_t size = 0;
     uint32_t stride = 0;
-    if (bend_buffer_view((uint32_t)args[0], &data, &size, &stride) != 0 || !data || size == 0)
+    if (bend_buffer_view((uint32_t)args[1], &data, &size, &stride) != 0 || !data || size == 0)
         return gpu_snapshot_result(env, work, 0, EINVAL);
     uint64_t path_size = 0;
-    char *path = io_cstr(env, args[1], &path_size);
+    char *path = io_cstr(env, args[2], &path_size);
     if (!path)
         return gpu_snapshot_result(env, work, 0, ENOMEM);
     FILE *file = fopen(path, "rb");
@@ -142,6 +146,9 @@ Term gpu_snapshot_load_run(Env env, Term *args, IoWork *work)
     }
     memcpy(data, copy, size);
     free(copy);
+    int sync_code = gfx_sync_compute_buffer((uint32_t)args[0], (uint32_t)args[1], 0u);
+    if (sync_code != 0)
+        return gpu_snapshot_result(env, work, 0, sync_code);
     return gpu_snapshot_result(env, work, (Term)size, 0);
 }
 static void __attribute__((constructor)) gpu_snapshot_load_use(void)
