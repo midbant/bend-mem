@@ -24,6 +24,15 @@ extern char *io_cstr(Env, Term, uint64_t *);
 
 #define VK_GFX_CAPACITY 16u
 
+typedef struct VkOverlayVertex {
+    float x;
+    float y;
+    float r;
+    float g;
+    float b;
+    float a;
+} VkOverlayVertex;
+
 typedef struct VkGfxEntry {
     GLFWwindow *window;
     VkInstance instance;
@@ -372,8 +381,10 @@ static const uint32_t overlay_vertex_spv[] = {
     0x00040020u, 0x00000008u, 0x00000003u, 0x00000004u,
     0x00040020u, 0x00000009u, 0x00000003u, 0x00000005u,
     0x00030021u, 0x0000000Au, 0x00000001u,
+    0x00040015u, 0x00000019u, 0x00000020u, 0x00000000u,
     0x0004002Bu, 0x00000002u, 0x0000000Fu, 0x00000000u,
     0x0004002Bu, 0x00000002u, 0x00000010u, 0x3F800000u,
+    0x0004002Bu, 0x00000019u, 0x0000001Au, 0x00000000u,
     0x0004003Bu, 0x00000006u, 0x0000000Bu, 0x00000001u,
     0x0004003Bu, 0x00000007u, 0x0000000Cu, 0x00000001u,
     0x0004003Bu, 0x00000008u, 0x0000000Du, 0x00000003u,
@@ -386,8 +397,6 @@ static const uint32_t overlay_vertex_spv[] = {
     0x00050051u, 0x00000002u, 0x00000016u, 0x00000013u, 0x00000001u,
     0x00070050u, 0x00000004u, 0x00000017u, 0x00000015u, 0x00000016u,
     0x0000000Fu, 0x00000010u,
-    0x00040015u, 0x00000019u, 0x00000020u, 0x00000000u,
-    0x0004002Bu, 0x00000019u, 0x0000001Au, 0x00000000u,
     0x00050041u, 0x00000008u, 0x00000018u, 0x0000000Eu, 0x0000001Au,
     0x0003003Eu, 0x00000018u, 0x00000017u,
     0x0003003Eu, 0x0000000Du, 0x00000014u,
@@ -414,15 +423,6 @@ static const uint32_t overlay_fragment_spv[] = {
     0x0003003Eu, 0x00000008u, 0x0000000Bu,
     0x000100FDu, 0x00010038u
 };
-
-typedef struct VkOverlayVertex {
-    float x;
-    float y;
-    float r;
-    float g;
-    float b;
-    float a;
-} VkOverlayVertex;
 
 static int create_overlay_pipeline(VkGfxEntry *entry)
 {
