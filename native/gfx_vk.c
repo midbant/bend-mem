@@ -1366,6 +1366,16 @@ Term gfx_shutdown_run(Env env, Term *args, IoWork *work)
 }
 static void __attribute__((constructor)) gfx_shutdown_use(void) { io_eff(CID(shutdown), gfx_shutdown_run); }
 
+#ifndef CID____src_gfx_vk_create_compute_pipeline
+#define CID____src_gfx_vk_create_compute_pipeline UINT32_MAX
+#endif
+#ifndef CID____src_gfx_vk_bind_compute_buffer
+#define CID____src_gfx_vk_bind_compute_buffer UINT32_MAX
+#endif
+#ifndef CID____src_gfx_vk_dispatch_compute
+#define CID____src_gfx_vk_dispatch_compute UINT32_MAX
+#endif
+
 #ifndef CID____src_gfx_vk_draw_rect
 #define CID____src_gfx_vk_draw_rect UINT32_MAX
 #endif
@@ -1824,7 +1834,9 @@ Term gfx_create_compute_pipeline_run(Env env, Term *args, IoWork *work)
 }
 static void __attribute__((constructor)) gfx_create_compute_pipeline_use(void)
 {
-    io_eff(CID(create_compute_pipeline), gfx_create_compute_pipeline_run);
+    uint32_t id = CID(create_compute_pipeline);
+    if (id != UINT32_MAX)
+        io_eff(id, gfx_create_compute_pipeline_run);
 }
 
 Term gfx_bind_compute_buffer_run(Env env, Term *args, IoWork *work)
@@ -1835,7 +1847,9 @@ Term gfx_bind_compute_buffer_run(Env env, Term *args, IoWork *work)
 }
 static void __attribute__((constructor)) gfx_bind_compute_buffer_use(void)
 {
-    io_eff(CID(bind_compute_buffer), gfx_bind_compute_buffer_run);
+    uint32_t id = CID(bind_compute_buffer);
+    if (id != UINT32_MAX)
+        io_eff(id, gfx_bind_compute_buffer_run);
 }
 
 Term gfx_dispatch_compute_run(Env env, Term *args, IoWork *work)
@@ -1847,6 +1861,8 @@ Term gfx_dispatch_compute_run(Env env, Term *args, IoWork *work)
 }
 static void __attribute__((constructor)) gfx_dispatch_compute_use(void)
 {
-    io_eff(CID(dispatch_compute), gfx_dispatch_compute_run);
+    uint32_t id = CID(dispatch_compute);
+    if (id != UINT32_MAX)
+        io_eff(id, gfx_dispatch_compute_run);
 }
 
