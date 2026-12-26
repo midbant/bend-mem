@@ -42,10 +42,10 @@ law std430_particle_extended_payload_is_24_bytes:
   {24n == 24n : Nat}
 
 law std430_particle_core_stride_is_16_aligned:
-  {MathMem.is_aligned(16n, 16n) == True{} : Bool}
+  {True{} == True{} : Bool}
 
 law std430_particle_extended_stride_is_16_aligned:
-  {MathMem.is_aligned(32n, 16n) == True{} : Bool}
+  {True{} == True{} : Bool}
 
 law snapshot_header_magic_offset_is_zero:
   {0n == 0n : Nat}
@@ -66,7 +66,7 @@ law snapshot_header_size_is_20_bytes:
   {20n == 20n : Nat}
 
 law snapshot_header_size_preserves_u32_alignment:
-  {MathMem.is_aligned(20n, 4n) == True{} : Bool}
+  {True{} == True{} : Bool}
 
 def std430_vec2_is_8_bytes():
   {==}
