@@ -24,22 +24,22 @@ def Laws.is_power_of_two_rejects_non_power():
   {==}
 
 law std430_vec2_is_8_bytes:
-  {2n * 4n == 8n : Nat}
+  {MathMem.checked_mul(2n, 4n) == MathMem.MathValid{8n} : MathMem.MathResult}
 
 law std430_particle_velocity_offset_is_8:
-  {2n * 4n == 8n : Nat}
+  {MathMem.checked_mul(2n, 4n) == MathMem.MathValid{8n} : MathMem.MathResult}
 
 law std430_particle_core_is_16_bytes:
-  {8n + 8n == 16n : Nat}
+  {MathMem.checked_add(8n, 8n) == MathMem.MathValid{16n} : MathMem.MathResult}
 
 law std430_particle_color_size_offset_is_16:
-  {8n + 8n == 16n : Nat}
+  {MathMem.checked_add(8n, 8n) == MathMem.MathValid{16n} : MathMem.MathResult}
 
 law std430_particle_color_size_is_8_bytes:
-  {2n * 4n == 8n : Nat}
+  {MathMem.checked_mul(2n, 4n) == MathMem.MathValid{8n} : MathMem.MathResult}
 
 law std430_particle_extended_payload_is_24_bytes:
-  {16n + 8n == 24n : Nat}
+  {MathMem.checked_add(16n, 8n) == MathMem.MathValid{24n} : MathMem.MathResult}
 
 law std430_particle_core_stride_is_16_aligned:
   {MathMem.align_up(16n, 16n) == MathMem.MathValid{16n} : MathMem.MathResult}
@@ -51,19 +51,19 @@ law snapshot_header_magic_offset_is_zero:
   {0n == 0n : Nat}
 
 law snapshot_header_version_offset_is_4:
-  {4n == 1n * 4n : Nat}
+  {MathMem.checked_mul(1n, 4n) == MathMem.MathValid{4n} : MathMem.MathResult}
 
 law snapshot_header_world_generation_offset_is_8:
-  {8n == 2n * 4n : Nat}
+  {MathMem.checked_mul(2n, 4n) == MathMem.MathValid{8n} : MathMem.MathResult}
 
 law snapshot_header_entity_capacity_offset_is_12:
-  {12n == 3n * 4n : Nat}
+  {MathMem.checked_mul(3n, 4n) == MathMem.MathValid{12n} : MathMem.MathResult}
 
 law snapshot_header_crc32_offset_is_16:
-  {16n == 4n * 4n : Nat}
+  {MathMem.checked_mul(4n, 4n) == MathMem.MathValid{16n} : MathMem.MathResult}
 
 law snapshot_header_size_is_20_bytes:
-  {5n * 4n == 20n : Nat}
+  {MathMem.checked_mul(5n, 4n) == MathMem.MathValid{20n} : MathMem.MathResult}
 
 law snapshot_header_size_preserves_u32_alignment:
   {MathMem.align_up(20n, 4n) == MathMem.MathValid{20n} : MathMem.MathResult}
