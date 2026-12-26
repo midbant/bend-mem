@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include "buffer_bridge.h"
 #include "mem_handle.h"
 
 #include <errno.h>
@@ -789,24 +790,35 @@ Term ecs_batch_integrate_run(Env e, Term* f, IoWork* w)
     if (code != 0 || !world || !world->entities)
         return ecs_result(e, w, 0, code != 0 ? code : EINVAL);
 
-    uint32_t start_slot = (uint32_t)f[1];
-    uint32_t count = (uint32_t)f[2];
-    (void)f[3]; /* dt_bits: зарезервировано для буферов позиций/скоростей */
-
-    if (start_slot >= ECS_ENTITY_CAPACITY)
+    uint32_t count = (uint32_t)f[3];
+    if (count == 0u || (size_t)count > SIZE_MAX / sizeof(float))
         return ecs_result(e, w, 0, EINVAL);
 
-    uint32_t end_slot = start_slot + count;
-    if (end_slot < start_slot || end_slot > ECS_ENTITY_CAPACITY)
-        end_slot = ECS_ENTITY_CAPACITY;
+    void* pos_ptr = NULL;
+    void* vel_ptr = NULL;
+    size_t pos_size = 0u;
+    size_t vel_size = 0u;
+    uint32_t pos_stride = 0u;
+    uint32_t vel_stride = 0u;
+    if (bend_buffer_view((uint32_t)f[1], &pos_ptr, &pos_size, &pos_stride) != 0 ||
+        bend_buffer_view((uint32_t)f[2], &vel_ptr, &vel_size, &vel_stride) != 0 ||
+        !pos_ptr || !vel_ptr || pos_stride != sizeof(float) ||
+        vel_stride != sizeof(float) ||
+        pos_size / sizeof(float) < count ||
+        vel_size / sizeof(float) < count)
+        return ecs_result(e, w, 0, EINVAL);
 
-    uint32_t visited = 0u;
-    for (uint32_t i = start_slot; i < end_slot; ++i) {
-        const EcsEntitySlot* slot = &world->entities[i];
-        if (slot->active && !slot->retired)
-            visited += 1u;
-    }
-    return ecs_result(e, w, (Term)visited, 0);
+    uint32_t dt_bits = (uint32_t)f[4];
+    float dt = 0.0f;
+    memcpy(&dt, &dt_bits, sizeof(dt));
+    float* pos = (float*)pos_ptr;
+    const float* vel = (const float*)vel_ptr;
+
+#pragma clang loop vectorize(enable) interleave(enable)
+    for (uint32_t i = 0; i < count; ++i)
+        pos[i] += vel[i] * dt;
+
+    return ecs_result(e, w, (Term)count, 0);
 }
 static void __attribute__((constructor)) ecs_batch_integrate_use(void)
 {
