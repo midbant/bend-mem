@@ -1,5 +1,6 @@
 import Base
 import ../src/ecs.bend as Ecs
+import ../src/buffer.bend as Buffer
 
 def check_equal_result(equal: Bool) -> IO(Unit):
   match equal:
@@ -28,6 +29,16 @@ def expect_failure_unit(result: Result<&1, &1, U32 & String, Unit>, expected: U3
           check_equal(code, expected)
     case Done{value}:
       IO.die(Unit, 1, "expected ECS operation to fail")
+
+def check_equal_f32_result(equal: Bool) -> IO(Unit):
+  match equal:
+    case True{}:
+      IO.pure(Unit, Unit{})
+    case False{}:
+      IO.die(Unit, 1, "ECS integration float mismatch")
+
+def check_equal_f32(actual: F32, expected: F32) -> IO(Unit):
+  check_equal_f32_result(F32.is_eq(actual, expected))
 
 def check_not_equal_result(equal: Bool) -> IO(Unit):
   match equal:
@@ -79,6 +90,30 @@ def attach_check(+world: U32, +entity: U32, comp_id: U32) -> IO(Unit):
 def main() -> IO(Unit):
   do IO<Unit>:
     +world : U32 <- IO.try(U32, Ecs.create_world())
+    +pos_buf : U32 <- IO.try(U32, Buffer.create(Buffer.BufferF32{}, 4))
+    +vel_buf : U32 <- IO.try(U32, Buffer.create(Buffer.BufferF32{}, 4))
+    Unit <- IO.try(Unit, Buffer.write_f32(pos_buf, 0, 1.0))
+    Unit <- IO.try(Unit, Buffer.write_f32(pos_buf, 1, 10.0))
+    Unit <- IO.try(Unit, Buffer.write_f32(pos_buf, 2, -2.0))
+    Unit <- IO.try(Unit, Buffer.write_f32(pos_buf, 3, 0.25))
+    Unit <- IO.try(Unit, Buffer.write_f32(vel_buf, 0, 2.0))
+    Unit <- IO.try(Unit, Buffer.write_f32(vel_buf, 1, -4.0))
+    Unit <- IO.try(Unit, Buffer.write_f32(vel_buf, 2, 8.0))
+    Unit <- IO.try(Unit, Buffer.write_f32(vel_buf, 3, 0.5))
+    integrated : U32 <- IO.try(U32, Ecs.batch_integrate(world, pos_buf, vel_buf, 4, 0.5))
+    Unit <- check_equal(integrated, 4)
+    p0 : F32 <- IO.try(F32, Buffer.read_f32(pos_buf, 0))
+    p1 : F32 <- IO.try(F32, Buffer.read_f32(pos_buf, 1))
+    p2 : F32 <- IO.try(F32, Buffer.read_f32(pos_buf, 2))
+    p3 : F32 <- IO.try(F32, Buffer.read_f32(pos_buf, 3))
+    Unit <- check_equal_f32(p0, 2.0)
+    Unit <- check_equal_f32(p1, 8.0)
+    Unit <- check_equal_f32(p2, 2.0)
+    Unit <- check_equal_f32(p3, 0.5)
+    short_buffer : Result<&1, &1, U32 & String, U32> <- Ecs.batch_integrate(world, pos_buf, vel_buf, 5, 0.5)
+    Unit <- expect_failure_u32(short_buffer, 22)
+    Unit <- IO.try(Unit, Buffer.destroy(pos_buf))
+    Unit <- IO.try(Unit, Buffer.destroy(vel_buf))
     +first : U32 <- IO.try(U32, Ecs.spawn(world))
     +second : U32 <- IO.try(U32, Ecs.spawn(world))
     Unit <- check_not_equal(first, 0)
