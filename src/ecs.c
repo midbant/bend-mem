@@ -791,7 +791,7 @@ Term ecs_batch_integrate_run(Env e, Term* f, IoWork* w)
         return ecs_result(e, w, 0, code != 0 ? code : EINVAL);
 
     uint32_t count = (uint32_t)f[3];
-    if (count == 0u || (size_t)count > SIZE_MAX / sizeof(float))
+    if (count == 0u)
         return ecs_result(e, w, 0, EINVAL);
 
     void* pos_ptr = NULL;
