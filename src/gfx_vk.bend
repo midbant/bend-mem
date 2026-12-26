@@ -29,3 +29,12 @@ def draw_text(gfx_handle: U32, x: F32, y: F32, text: String, rgba: U32) -> IO(Re
 
 def draw_graph(gfx_handle: U32, x: F32, y: F32, w: F32, h: F32, samples_buf: U32, count: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/gfx_vk.c"
+
+def create_compute_pipeline(gfx_handle: U32, spirv_path: String) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/gfx_vk.c"
+
+def bind_compute_buffer(gfx_handle: U32, pipeline_handle: U32, binding: U32, buffer_handle: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/gfx_vk.c"
+
+def dispatch_compute(gfx_handle: U32, pipeline_handle: U32, gx: U32, gy: U32, gz: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/gfx_vk.c"
