@@ -287,33 +287,6 @@ Term buffer_copy_run(Env e, Term* f, IoWork* w)
 static void __attribute__((constructor)) buffer_copy_use(void) { io_eff(CID(copy), buffer_copy_run); }
 #endif
 
-#ifdef CID(copy)
-Term buffer_copy_run(Env e, Term* f, IoWork* w)
-{
-    BufferEntry* destination = NULL;
-    BufferEntry* source = NULL;
-    int code = buffer_lookup((uint32_t)f[0], &destination);
-    if (code != 0)
-        return buffer_result(e, w, 0, code);
-    code = buffer_lookup((uint32_t)f[1], &source);
-    if (code != 0)
-        return buffer_result(e, w, 0, code);
-    if (destination->kind != source->kind || destination->components != source->components)
-        return buffer_result(e, w, 0, EINVAL);
-    void* destination_ptr = NULL;
-    void* source_ptr = NULL;
-    size_t destination_size = 0;
-    size_t source_size = 0;
-    if (bend_mem_handle_view(destination->memory, &destination_ptr, &destination_size) != BEND_MEM_OK ||
-        bend_mem_handle_view(source->memory, &source_ptr, &source_size) != BEND_MEM_OK ||
-        !destination_ptr || !source_ptr || destination_size != source_size)
-        return buffer_result(e, w, 0, EIO);
-    memcpy(destination_ptr, source_ptr, source_size);
-    return buffer_result(e, w, term_pak(CID(Unit), 0), 0);
-}
-static void __attribute__((constructor)) buffer_copy_use(void) { io_eff(CID(copy), buffer_copy_run); }
-#endif
-
 #ifdef CID(destroy)
 Term buffer_destroy_run(Env e, Term* f, IoWork* w)
 {
