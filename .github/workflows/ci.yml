@@ -64,5 +64,7 @@ jobs:
         run: BEND="$HOME/.bend/bin/bend" make test
       - name: Build Vulkan backend
         run: BEND="$HOME/.bend/bin/bend" make gfx-vk
+      - name: Build GPU Compute 100k showcase
+        run: BEND="$HOME/.bend/bin/bend" make gpu-compute-100k
       - name: Compile Vulkan C backend with strict warnings
         run: clang -std=c11 -Wall -Wextra -Werror -O2 -I native -c native/gfx_vk.c -o build/gfx_vk_strict.o

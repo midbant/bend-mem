@@ -11,6 +11,7 @@ int gfx_shutdown(uint32_t gfx);
 int gfx_create_compute_pipeline(uint32_t gfx, const char *spirv_path, uint32_t *out);
 int gfx_bind_compute_buffer(uint32_t gfx, uint32_t pipeline, uint32_t binding, uint32_t buffer);
 int gfx_dispatch_compute(uint32_t gfx, uint32_t pipeline, uint32_t gx, uint32_t gy, uint32_t gz);
+int gfx_sync_compute_buffer(uint32_t gfx, uint32_t buffer, uint32_t to_host);
 int gfx_draw_rect(uint32_t gfx, float x, float y, float w, float h, uint32_t rgba);
 int gfx_draw_text(uint32_t gfx, float x, float y, const char *text, uint32_t rgba);
 int gfx_draw_graph(uint32_t gfx, float x, float y, float w, float h, const float *samples, uint32_t count);

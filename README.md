@@ -1,6 +1,17 @@
 # bend-mem
 
-Verifiable arena and fixed-size pool allocators for Bend 2, typed buffers, and a compact ECS core. Current target release: **1.1**.
+Verifiable arena and fixed-size pool allocators for Bend 2, typed buffers, and a compact ECS core. Current target release: **1.3.2**.
+
+
+## Release 1.3.2 — GPU and ECS showcase
+
+- **GPU Compute 100k:** `examples/gpu_compute_100k` allocates 100,000 particle records in a typed `BufferMat4`, binds the same Vulkan buffer as a vertex-instance buffer and a `STORAGE_BUFFER`, and advances particle positions with a 256-thread compute shader each frame.
+- **Live Debug Overlay:** the Vulkan scene draws a live FPS/frame-time readout and a rolling 64-sample frame-time graph using `draw_rect`, `draw_text`, and `draw_graph`.
+- **Batch ECS:** the ECS exposes batch tag queries/updates and vectorized batch integration alongside tag queries, renderable sorting, and event-buffer operations.
+- **Binary Snapshots CRC32:** press **S** to save the complete particle buffer to `build/particles_100k.bin`; press **L** to load it. The binary header records a format magic, version, payload size, and CRC32. Loading validates the header, exact payload size, trailing data, and checksum before mutating the live buffer.
+- **Formal proofs:** `PROOF.bend` is run by `make test` and contains the checked mathematical laws and the GPU/snapshot layout equalities.
+
+Build the showcase with `make gpu-compute-100k` (requires Bend 2.0.41, GLFW, Vulkan headers/loader, and `glslangValidator`). Run `./build/gpu_compute_100k_vk` to launch the Vulkan scene. The compute dispatch covers 100,000 particles with 391 workgroups of 256 invocations; the shader bounds-checks the final partial workgroup.
 
 ## Release 1.0 architecture
 
