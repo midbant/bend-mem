@@ -1399,3 +1399,43 @@ int gfx_draw_graph(uint32_t gfx, float x, float y, float w, float h, const float
     gfx_overlay_append_graph(gfx_overlay_rects, &gfx_overlay_rect_count, GFX_OVERLAY_MAX_RECTS, x, y, w, h, samples, count, 0x40E080FFu);
     return 0;
 }
+
+Term gfx_create_compute_pipeline_run(Env env, Term *args, IoWork *work)
+{
+    uint64_t path_length = 0;
+    char *path = io_cstr(env, args[1], &path_length);
+    if (!path)
+        return vk_result(env, work, 0, ENOMEM);
+    uint32_t pipeline = 0;
+    int code = gfx_create_compute_pipeline((uint32_t)args[0], path, &pipeline);
+    free(path);
+    return vk_result(env, work, pipeline, code);
+}
+static void __attribute__((constructor)) gfx_create_compute_pipeline_use(void)
+{
+    io_eff(CID(create_compute_pipeline), gfx_create_compute_pipeline_run);
+}
+
+Term gfx_bind_compute_buffer_run(Env env, Term *args, IoWork *work)
+{
+    int code = gfx_bind_compute_buffer((uint32_t)args[0], (uint32_t)args[1],
+                                       (uint32_t)args[2], (uint32_t)args[3]);
+    return vk_result(env, work, 0, code);
+}
+static void __attribute__((constructor)) gfx_bind_compute_buffer_use(void)
+{
+    io_eff(CID(bind_compute_buffer), gfx_bind_compute_buffer_run);
+}
+
+Term gfx_dispatch_compute_run(Env env, Term *args, IoWork *work)
+{
+    int code = gfx_dispatch_compute((uint32_t)args[0], (uint32_t)args[1],
+                                    (uint32_t)args[2], (uint32_t)args[3],
+                                    (uint32_t)args[4]);
+    return vk_result(env, work, 0, code);
+}
+static void __attribute__((constructor)) gfx_dispatch_compute_use(void)
+{
+    io_eff(CID(dispatch_compute), gfx_dispatch_compute_run);
+}
+
