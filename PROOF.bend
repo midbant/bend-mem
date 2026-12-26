@@ -149,10 +149,13 @@ def snapshot_header_world_generation_offset_is_8(): {==}
   {==}
 
 def snapshot_header_entity_capacity_offset_is_12(): {==}
+  {==}
 
 def snapshot_header_crc32_offset_is_16(): {==}
+  {==}
 
 def snapshot_header_size_is_20_bytes(): {==}
+  {==}
 
 def snapshot_header_size_preserves_u32_alignment(): {==}
   {==}
