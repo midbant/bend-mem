@@ -1799,6 +1799,27 @@ int gfx_dispatch_compute(uint32_t gfx, uint32_t pipeline, uint32_t gx, uint32_t 
     return (vr == VK_SUCCESS) ? 0 : EIO;
 }
 
+int gfx_sync_compute_buffer(uint32_t gfx, uint32_t buffer, uint32_t to_host)
+{
+    if (!gfx || !buffer || to_host > 1u) return EINVAL;
+    VkGfxEntry *entry = lookup(gfx);
+    if (!entry || entry->device == VK_NULL_HANDLE || entry->source_buffer != buffer ||
+        entry->instance_buffer == VK_NULL_HANDLE || entry->instance_map == NULL)
+        return EINVAL;
+    if (vkDeviceWaitIdle(entry->device) != VK_SUCCESS) return EIO;
+    void *host_ptr = NULL;
+    size_t host_size = 0;
+    uint32_t host_stride = 0;
+    if (bend_buffer_view(buffer, &host_ptr, &host_size, &host_stride) != 0 ||
+        !host_ptr || host_size == 0 || host_size > entry->instance_size)
+        return EINVAL;
+    if (to_host != 0u)
+        memcpy(host_ptr, entry->instance_map, host_size);
+    else
+        memcpy(entry->instance_map, host_ptr, host_size);
+    return 0;
+}
+
 int gfx_draw_rect(uint32_t gfx, float x, float y, float w, float h, uint32_t rgba) {
     if (!gfx || w <= 0.0f || h <= 0.0f) return EINVAL;
     VkGfxEntry *entry = lookup(gfx);
