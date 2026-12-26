@@ -1366,6 +1366,16 @@ Term gfx_shutdown_run(Env env, Term *args, IoWork *work)
 }
 static void __attribute__((constructor)) gfx_shutdown_use(void) { io_eff(CID(shutdown), gfx_shutdown_run); }
 
+#ifndef CID____src_gfx_vk_draw_rect
+#define CID____src_gfx_vk_draw_rect 0
+#endif
+#ifndef CID____src_gfx_vk_draw_text
+#define CID____src_gfx_vk_draw_text 0
+#endif
+#ifndef CID____src_gfx_vk_draw_graph
+#define CID____src_gfx_vk_draw_graph 0
+#endif
+
 static float gfx_bits_to_f32(uint32_t bits)
 {
     float value = 0.0f;
