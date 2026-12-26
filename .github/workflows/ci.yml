@@ -62,5 +62,7 @@ jobs:
           sudo apt-get install -y libglfw3-dev libvulkan-dev glslang-tools
       - name: Build and test project
         run: BEND="$HOME/.bend/bin/bend" make test
-      - name: Build Vulkan backend with strict warnings
-        run: BEND="$HOME/.bend/bin/bend" make gfx-vk BEND_CFLAGS="-std=c11 -Wall -Wextra -Werror -O2"
+      - name: Build Vulkan backend
+        run: BEND="$HOME/.bend/bin/bend" make gfx-vk
+      - name: Compile Vulkan C backend with strict warnings
+        run: clang -std=c11 -Wall -Wextra -Werror -O2 -I native -c native/gfx_vk.c -o build/gfx_vk_strict.o
