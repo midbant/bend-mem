@@ -46,6 +46,25 @@ static uint32_t gpu_snapshot_crc32(const void *data, size_t size)
     return ~crc;
 }
 
+#ifdef CID(buffer_zero)
+Term gpu_buffer_zero_run(Env env, Term *args, IoWork *work)
+{
+    void *data = NULL;
+    size_t size = 0;
+    uint32_t stride = 0;
+    if (bend_buffer_view((uint32_t)args[0], &data, &size, &stride) != 0 || !data || size == 0)
+        return gpu_snapshot_result(env, work, 0, EINVAL);
+    memset(data, 0, size);
+    return gpu_snapshot_result(env, work, (Term)size, 0);
+}
+static void __attribute__((constructor)) gpu_buffer_zero_use(void)
+{
+    uint32_t id = CID(buffer_zero);
+    if (id != UINT32_MAX)
+        io_eff(id, gpu_buffer_zero_run);
+}
+#endif
+
 #ifdef CID(snapshot_save)
 Term gpu_snapshot_save_run(Env env, Term *args, IoWork *work)
 {
