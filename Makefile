@@ -5,7 +5,7 @@ BEND_CFLAGS ?= -std=c11 -O2
 GLSLANG ?= glslangValidator
 NATIVE_LIBS ?= -lpthread -lm
 
-.PHONY: all clean test bench example-ecs example-gfx io-glfw gfx-gl gfx-vk gpu-compute-100k
+.PHONY: all clean test bench example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k
 
 all: build/mem_sys.o build/mem_handle.o build/ecs.o
 
@@ -21,8 +21,50 @@ build/mem_sys.o: native/mem_sys.c native/mem_sys.h | build
 build/mem_handle.o: native/mem_handle.c native/mem_handle.h native/mem_sys.h | build
 	$(CC) $(CFLAGS) -I native -c native/mem_handle.c -o $@
 
+build/io_bin.o: native/io_bin.c native/io_bin.h native/arena_bridge.h native/buffer_bridge.h | build
+	$(CC) $(CFLAGS) -DIO_BIN_NO_BEND_FFI -I native -c native/io_bin.c -o $@
+
+build/test_mem: tests/test_mem.bend src/mem.bend src/mem.c native/mem_handle.c native/mem_sys.c | build
+	$(BEND) tests/test_mem.bend -o build/test_mem.c
+	$(CC) $(BEND_CFLAGS) -I native build/test_mem.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
+
+build/test_arena: tests/test_arena.bend src/arena.bend src/arena.c native/mem_handle.c native/mem_sys.c | build
+	$(BEND) tests/test_arena.bend -o build/test_arena.c
+	$(CC) $(BEND_CFLAGS) -I native build/test_arena.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
+
+build/test_pool: tests/test_pool.bend src/pool.bend src/pool.c native/mem_handle.c native/mem_sys.c | build
+	$(BEND) tests/test_pool.bend -o build/test_pool.c
+	$(CC) $(BEND_CFLAGS) -I native build/test_pool.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
+
+build/test_buffer: tests/test_buffer.bend src/buffer.bend src/buffer.c native/mem_handle.c native/mem_sys.c | build
+	$(BEND) tests/test_buffer.bend -o build/test_buffer.c
+	$(CC) $(BEND_CFLAGS) -I native build/test_buffer.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
+
+build/test_core_api: tests/test_core.bend src/core.bend src/arena.bend src/pool.bend src/buffer.bend src/mem.bend src/math_mem.bend | build
+	$(BEND) tests/test_core.bend -o build/test_core_api.c
+	$(CC) $(BEND_CFLAGS) -I native build/test_core_api.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
+
+build/test_ecs: tests/test_ecs.bend src/ecs.bend src/ecs.c src/buffer.bend src/buffer.c native/mem_handle.c native/mem_sys.c | build
+	$(BEND) tests/test_ecs.bend -o build/test_ecs.c
+	$(CC) $(BEND_CFLAGS) -I native build/test_ecs.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
+
+core: build/test_core_api build/test_mem build/test_arena build/test_pool build/test_buffer
+
+build/test_io_bin_api: tests/test_io_bin.bend src/core.bend src/io_bin.bend src/arena.bend src/buffer.bend native/io_bin.c native/io_bin.h | build
+	$(BEND) tests/test_io_bin.bend -o build/test_io_bin_api.c
+	$(CC) $(BEND_CFLAGS) -I native build/test_io_bin_api.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
+
+io: core build/io_bin.o build/test_io_bin_native build/test_io_bin_api
+
+ecs: core build/test_ecs
+
+full: core io ecs gfx-vk gfx-gl
+
 build/test_handle: tests/test_handle.c build/mem_handle.o build/mem_sys.o
 	$(CC) $(CFLAGS) -I native $^ -o $@
+
+build/test_io_bin_native: tests/test_io_bin.c native/io_bin.c native/io_bin.h | build
+	$(CC) $(CFLAGS) -DIO_BIN_NO_BEND_FFI -I native tests/test_io_bin.c native/io_bin.c -o $@
 
 build/test_sys: tests/test_sys.c build/mem_sys.o
 	$(CC) $(CFLAGS) -I native $^ -o $@
@@ -72,9 +114,9 @@ build/gpu_compute_100k.vert.spv: examples/gpu_compute_100k/particles.vert | buil
 build/gpu_compute_100k.frag.spv: examples/gpu_compute_100k/particles.frag | build
 	$(GLSLANG) -V --target-env vulkan1.0 $< -o $@
 
-build/gpu_compute_100k_vk: examples/gpu_compute_100k/main.bend examples/gpu_compute_100k/snapshot.bend native/gpu_snapshot.c build/gpu_compute_100k.comp.spv build/gpu_compute_100k.vert.spv build/gpu_compute_100k.frag.spv src/gfx_vk.bend src/buffer.bend src/buffer.c src/arena.bend src/arena.c src/io.bend native/gfx_vk.c native/gfx.h native/buffer_bridge.h native/io_glfw.c native/io_bus.c native/mem_handle.c native/mem_sys.c | build
+build/gpu_compute_100k_vk: examples/gpu_compute_100k/main.bend examples/gpu_compute_100k/snapshot.bend native/gpu_snapshot.c native/io_bin.h build/io_bin.o build/gpu_compute_100k.comp.spv build/gpu_compute_100k.vert.spv build/gpu_compute_100k.frag.spv src/gfx_vk.bend src/buffer.bend src/buffer.c src/arena.bend src/arena.c src/io.bend native/gfx_vk.c native/gfx.h native/buffer_bridge.h native/io_glfw.c native/io_bus.c native/mem_handle.c native/mem_sys.c | build
 	$(BEND) examples/gpu_compute_100k/main.bend -o build/gpu_compute_100k.c
-	$(CC) $(BEND_CFLAGS) -I native build/gpu_compute_100k.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
+	$(CC) $(BEND_CFLAGS) -I native build/gpu_compute_100k.c build/io_bin.o native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
 
 gpu-compute-100k: build/gpu_compute_100k_vk
 
@@ -82,27 +124,20 @@ gpu-compute-100k: build/gpu_compute_100k_vk
 example-gfx: build/gfx_ecs_demo
 	./build/gfx_ecs_demo
 
-test: all build/test_handle build/test_sys build/test_io_headless
+test: all build/test_handle build/test_sys build/test_io_headless build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs
 	test "$(shell $(BEND) version)" = "bend 2.0.41"
 	$(BEND) tests/test_math.bend
 	$(BEND) PROOF.bend
 	./build/test_handle
 	./build/test_sys
 	./build/test_io_headless
-	$(BEND) tests/test_mem.bend -o build/test_mem.c
-	$(CC) $(BEND_CFLAGS) -I native build/test_mem.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o build/test_mem
+	./build/test_io_bin_native
+	./build/test_io_bin_api
+	./build/test_core_api
 	./build/test_mem
-	$(BEND) tests/test_arena.bend -o build/test_arena.c
-	$(CC) $(BEND_CFLAGS) -I native build/test_arena.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o build/test_arena
 	./build/test_arena
-	$(BEND) tests/test_pool.bend -o build/test_pool.c
-	$(CC) $(BEND_CFLAGS) -I native build/test_pool.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o build/test_pool
 	./build/test_pool
-	$(BEND) tests/test_buffer.bend -o build/test_buffer.c
-	$(CC) $(BEND_CFLAGS) -I native build/test_buffer.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o build/test_buffer
 	./build/test_buffer
-	$(BEND) tests/test_ecs.bend -o build/test_ecs.c
-	$(CC) $(BEND_CFLAGS) -I native build/test_ecs.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o build/test_ecs
 	./build/test_ecs
 	$(MAKE) example-ecs
 
