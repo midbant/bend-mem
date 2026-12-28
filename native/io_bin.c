@@ -9,6 +9,104 @@
 #include <stdlib.h>
 #include <string.h>
 
+uint32_t io_bin_crc32(const void *data, size_t size)
+{
+    const uint8_t *bytes = data;
+    uint32_t crc = UINT32_C(0xffffffff);
+    for (size_t i = 0; i < size; ++i) {
+        crc ^= bytes[i];
+        for (unsigned bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ (UINT32_C(0xedb88320) & (uint32_t)-(int32_t)(crc & 1u));
+    }
+    return ~crc;
+}
+
+int io_bin_write_file(const char *path, const void *data, size_t size,
+                      uint32_t magic, uint32_t version, uint64_t *out_file_size)
+{
+    if (!path || (!data && size != 0) || !out_file_size)
+        return EINVAL;
+    if ((uint64_t)size > UINT64_MAX - IO_BIN_HEADER_SIZE)
+        return EOVERFLOW;
+
+    IoBinHeader header = {0};
+    header.magic = magic;
+    header.version = version;
+    header.size = (uint64_t)size;
+    header.crc32 = io_bin_crc32(data, size);
+
+    FILE *file = fopen(path, "wb");
+    if (!file)
+        return errno ? errno : EIO;
+    int code = 0;
+    if (fwrite(&header, 1, sizeof(header), file) != sizeof(header) ||
+        (size && fwrite(data, 1, size, file) != size))
+        code = errno ? errno : EIO;
+    if (fclose(file) != 0 && code == 0)
+        code = errno ? errno : EIO;
+    if (code == 0)
+        *out_file_size = IO_BIN_HEADER_SIZE + (uint64_t)size;
+    return code;
+}
+
+int io_bin_read_file(const char *path, void *data, size_t capacity,
+                     uint32_t magic, uint32_t version, uint64_t *out_size)
+{
+    if (!path || (!data && capacity != 0) || !out_size)
+        return EINVAL;
+
+    FILE *file = fopen(path, "rb");
+    if (!file)
+        return errno ? errno : EIO;
+
+    IoBinHeader header;
+    int code = 0;
+    if (fread(&header, 1, sizeof(header), file) != sizeof(header)) {
+        code = EBADMSG;
+    } else if (header.magic != magic || header.version != version ||
+               header.reserved != 0) {
+        code = EINVAL;
+    } else if (header.size > (uint64_t)capacity || header.size > (uint64_t)SIZE_MAX) {
+        code = EOVERFLOW;
+    }
+
+    uint8_t *copy = NULL;
+    if (code == 0 && header.size != 0) {
+        copy = malloc((size_t)header.size);
+        if (!copy)
+            code = ENOMEM;
+    }
+    if (code == 0 && header.size != 0 &&
+        fread(copy, 1, (size_t)header.size, file) != (size_t)header.size)
+        code = EBADMSG;
+    if (code == 0) {
+        int trailing = fgetc(file);
+        if (trailing != EOF || ferror(file))
+            code = EBADMSG;
+    }
+    if (fclose(file) != 0 && code == 0)
+        code = errno ? errno : EIO;
+    if (code == 0 && io_bin_crc32(copy, (size_t)header.size) != header.crc32)
+        code = EBADMSG;
+    if (code == 0) {
+        if (header.size != 0)
+            memcpy(data, copy, (size_t)header.size);
+        *out_size = header.size;
+    }
+    free(copy);
+    return code;
+}
+
+int io_bin_read_file_exact(const char *path, void *data, size_t size,
+                           uint32_t magic, uint32_t version)
+{
+    uint64_t read_size = 0;
+    int code = io_bin_read_file(path, data, size, magic, version, &read_size);
+    if (code != 0)
+        return code;
+    return read_size == (uint64_t)size ? 0 : EINVAL;
+}
+
 typedef uintptr_t Term;
 typedef void *Env;
 typedef struct IoWork { int code; const char *text; } IoWork;
