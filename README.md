@@ -1,7 +1,19 @@
-# bend-mem
+# bend-SDK
 
-Verifiable arena and fixed-size pool allocators for Bend 2, typed buffers, and a compact ECS core. Current target release: **1.3.2**.
+Verifiable arena and fixed-size pool allocators for Bend 2, typed buffers, and a compact ECS core. Current target release: **2.0.0-alpha.2**.
 
+## Migration from bend-mem
+
+The project name for 2.0 is **bend-SDK**. The GitHub repository remains
+[`midbant/bend-mem`](https://github.com/midbant/bend-mem); its URL and slug are
+not changing. There is no separate package manifest or registry package name to
+migrate.
+
+Existing APIs and module paths remain compatible. For the convenience module,
+prefer `src/bend_sdk.bend`; `src/bend_mem.bend` remains available as a deprecated
+compatibility entrypoint. Import focused modules such as `src/core.bend`
+directly when preferred. Native C symbols and `BEND_MEM_*` identifiers are
+unchanged for compatibility.
 
 ## Release 1.3.2 — GPU and ECS showcase
 

@@ -1,11 +1,21 @@
 # Changelog
 
-All notable changes to bend-mem are documented in this file.
+All notable changes to bend-SDK are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- Prepare the 2.0 public name migration from bend-mem to bend-SDK without
+  changing the GitHub repository slug or existing native C identifiers.
+
+### Deprecated
+
+- Mark `src/bend_mem.bend` as a compatibility entrypoint; prefer
+  `src/bend_sdk.bend`.
 
 ### Added
 

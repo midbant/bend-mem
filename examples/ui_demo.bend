@@ -114,7 +114,7 @@ def run_ui(window: U32, gfx: U32, use_existing_gfx: Bool) -> IO(Unit):
     +ui: U32 <- IO.try(U32, create_ui(use_existing_gfx, window, gfx))
     +arena: U32 <- IO.try(U32, Arena.create(64))
     +buffer: U32 <- IO.try(U32, Buffer.create(Buffer.BufferU32{}, 1))
-    IO.print("bend-mem v2.0 UI demo: click Close to exit")
+    IO.print("bend-SDK v2.0 UI demo: click Close to exit")
     Unit <- IO.try(Unit, Ui.log(ui, "bend-SDK started"))
     Unit <- IO.try(Unit, Ui.log(ui, "Immediate UI initialized"))
     Unit <- IO.try(Unit, Ui.log(ui, "3D viewport ready"))

@@ -1,7 +1,7 @@
-name: Bend and native tests
+name: bend-SDK and native tests
 
 concurrency:
-  group: bend-mem-${{ github.workflow }}-${{ github.ref }}
+  group: bend-sdk-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 on:

@@ -35,7 +35,7 @@ int io_glfw_init(uint32_t width,uint32_t height,uint32_t title_id,uint32_t* out_
  (void)title_id; if(!out_handle||!width||!height)return EINVAL;
  if(!glfwInit())return EIO;
  for(uint32_t i=0;i<16;i++)if(!windows[i].active){
-  GLFWwindow*w=glfwCreateWindow((int)width,(int)height,"bend-mem",NULL,NULL);
+  GLFWwindow*w=glfwCreateWindow((int)width,(int)height,"bend-SDK",NULL,NULL);
   if(!w){glfwTerminate();return EIO;}
   memset(&windows[i],0,sizeof(windows[i]));windows[i].window=w;windows[i].last_time=glfwGetTime();windows[i].active=1;glfwSetScrollCallback(w,io_glfw_scroll);glfwSetCharCallback(w,io_glfw_character);glfwSetMouseButtonCallback(w,io_glfw_mouse_button);*out_handle=i+1;return 0;
  }
@@ -46,7 +46,7 @@ int io_glfw_init_vk(uint32_t width,uint32_t height,uint32_t title_id,uint32_t* o
  if(!glfwInit())return EIO;
  glfwWindowHint(GLFW_CLIENT_API,GLFW_NO_API);
  for(uint32_t i=0;i<16;i++)if(!windows[i].active){
-  GLFWwindow*w=glfwCreateWindow((int)width,(int)height,"bend-mem Vulkan",NULL,NULL);
+  GLFWwindow*w=glfwCreateWindow((int)width,(int)height,"bend-SDK Vulkan",NULL,NULL);
   glfwDefaultWindowHints();
   if(!w){glfwTerminate();return EIO;}
   memset(&windows[i],0,sizeof(windows[i]));windows[i].window=w;windows[i].last_time=glfwGetTime();windows[i].active=1;glfwSetScrollCallback(w,io_glfw_scroll);glfwSetCharCallback(w,io_glfw_character);glfwSetMouseButtonCallback(w,io_glfw_mouse_button);*out_handle=i+1;return 0;

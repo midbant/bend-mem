@@ -1,4 +1,4 @@
-name: Verify alpha 2 UI
+name: bend-SDK alpha 2 UI verification
 
 on:
   push:

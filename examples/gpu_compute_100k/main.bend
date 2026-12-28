@@ -95,7 +95,7 @@ def main() -> IO(Unit):
     +gpu_instance_buffer: U32 <- IO.try(U32, Gfx.bind_instance_buffer(gfx, gpu_buffer, 64))
     +pipeline: U32 <- IO.try(U32, Gfx.create_compute_pipeline(gfx, "build/gpu_compute_100k.comp.spv"))
     Unit <- IO.try(Unit, Gfx.bind_compute_buffer(gfx, pipeline, 0, gpu_buffer))
-    IO.print("bend-mem GPU Compute 100k: 100000 storage-buffer particles; S saves and L loads a CRC32 binary snapshot")
+    IO.print("bend-SDK GPU Compute 100k: 100000 storage-buffer particles; S saves and L loads a CRC32 binary snapshot")
     Unit <- run_loop(False{}, window, arena, gfx, shader, pipeline, gpu_buffer, gpu_instance_buffer, graph)
     Unit <- IO.try(Unit, Gfx.shutdown(gfx))
     Unit <- IO.try(Unit, Io.shutdown(window))

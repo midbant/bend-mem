@@ -1,5 +1,5 @@
-# Deterministic Arena & Pool memory allocators for Bend 2 with C FFI and verified math laws.
-# Native C layer & build instructions: https://github.com/banancello/bend-mem
+# Deprecated compatibility entrypoint. Prefer ./bend_sdk.bend.
+# Native C layer & build instructions: https://github.com/midbant/bend-mem
 
 import ./arena.bend as Arena
 import ./pool.bend as Pool
