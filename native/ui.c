@@ -45,6 +45,9 @@ typedef struct UiState {
     int framebuffer_height;
     float scale_x;
     float scale_y;
+    char log_lines[8][160];
+    uint32_t log_head;
+    uint32_t log_count;
 } UiState;
 
 static UiState ui_states[UI_CAPACITY];
@@ -165,6 +168,9 @@ int ui_create(uint32_t window_handle, uint32_t *out_handle)
             ui->mouse_down = 0;
             ui->orbit_drag = 0;
             ui->scroll_delta = 0.0;
+            memset(ui->log_lines, 0, sizeof(ui->log_lines));
+            ui->log_head = 0;
+            ui->log_count = 0;
             ui->orbit_yaw = 35.0f;
             ui->orbit_pitch = 48.0f;
             ui->orbit_distance = 13.0f;
@@ -311,6 +317,57 @@ int ui_viewport(uint32_t handle, float x, float y, float width, float height)
     glPopMatrix();
     glPopAttrib();
     glViewport(0, 0, ui->framebuffer_width, ui->framebuffer_height);
+    return glGetError() == GL_NO_ERROR ? 0 : EIO;
+}
+
+
+int ui_log(uint32_t handle, const char *text)
+{
+    UiState *ui = ui_lookup(handle);
+    if (!ui || !text)
+        return EINVAL;
+    char *line = ui->log_lines[ui->log_head];
+    size_t i = 0;
+    while (text[i] != '\0' && i < sizeof(ui->log_lines[0]) - 1u) {
+        char ch = text[i];
+        line[i] = (ch == '\n' || ch == '\r') ? ' ' : ch;
+        ++i;
+    }
+    line[i] = '\0';
+    ui->log_head = (ui->log_head + 1u) % 8u;
+    if (ui->log_count < 8u)
+        ui->log_count += 1u;
+    return 0;
+}
+
+int ui_console(uint32_t handle, float x, float y, float width, float height)
+{
+    UiState *ui = ui_lookup(handle);
+    if (!ui || width <= 0.0f || height <= 0.0f)
+        return EINVAL;
+    int sx = (int)(x * ui->scale_x);
+    int sy = ui->framebuffer_height - (int)((y + height) * ui->scale_y);
+    int sw = (int)(width * ui->scale_x);
+    int sh = (int)(height * ui->scale_y);
+    if (sx < 0) { sw += sx; sx = 0; }
+    if (sy < 0) { sh += sy; sy = 0; }
+    if (sx + sw > ui->framebuffer_width) sw = ui->framebuffer_width - sx;
+    if (sy + sh > ui->framebuffer_height) sh = ui->framebuffer_height - sy;
+    if (sw <= 0 || sh <= 0)
+        return 0;
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(sx, sy, sw, sh);
+    uint32_t rows = (uint32_t)((height - 4.0f) / 18.0f);
+    if (rows > 8u) rows = 8u;
+    if (rows > ui->log_count) rows = ui->log_count;
+    uint32_t first = (ui->log_head + 8u - rows) % 8u;
+    for (uint32_t i = 0; i < rows; ++i) {
+        uint32_t index = (first + i) % 8u;
+        float line_y = y + 2.0f + (float)i * 18.0f;
+        ui_draw_text(ui, x, line_y, ui->log_lines[index],
+                     i + 1u == rows ? 0xD7E2F0FFu : 0x9EADC2FFu, 1.5f);
+    }
+    glDisable(GL_SCISSOR_TEST);
     return glGetError() == GL_NO_ERROR ? 0 : EIO;
 }
 
@@ -486,6 +543,34 @@ static void __attribute__((constructor)) ui_shutdown_use(void)
 {
     io_eff(CID(shutdown), ui_shutdown_run);
 }
+
+Term ui_log_run(Env env, Term *args, IoWork *work)
+{
+    uint64_t length = 0;
+    char *message = io_cstr(env, args[1], &length);
+    if (!message)
+        return ui_result(env, work, 0, ENOMEM);
+    int code = ui_log((uint32_t)args[0], message);
+    free(message);
+    return ui_result(env, work, term_pak(CID(Unit), 0), code);
+}
+static void __attribute__((constructor)) ui_log_use(void)
+{
+    io_eff(CID(log), ui_log_run);
+}
+
+Term ui_console_run(Env env, Term *args, IoWork *work)
+{
+    int code = ui_console((uint32_t)args[0], ui_bits_to_f32(args[1]),
+                          ui_bits_to_f32(args[2]), ui_bits_to_f32(args[3]),
+                          ui_bits_to_f32(args[4]));
+    return ui_result(env, work, term_pak(CID(Unit), 0), code);
+}
+static void __attribute__((constructor)) ui_console_use(void)
+{
+    io_eff(CID(console), ui_console_run);
+}
+
 Term ui_width_run(Env env, Term *args, IoWork *work)
 {
     UiState *ui = ui_lookup((uint32_t)args[0]);
