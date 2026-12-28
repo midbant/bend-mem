@@ -37,7 +37,7 @@ def run_loop(fuel: Nat, closed: Bool, +window: U32, +ui: U32, +arena: U32, +buff
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 144.0, "GLFW / OpenGL", 2191112447))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 190.0, "Editor layout", 3100172031))
             +clicked: U32 <- IO.try(U32, Ui.button(ui, 40.0, button_y, 120.0, 42.0, "Close"))
-            Unit <- IO.try(Unit, Ui.panel(ui, 320.0, 20.0, viewport_width, content_height, 286860287))
+            Unit <- IO.try(Unit, Ui.viewport(ui, 320.0, 20.0, viewport_width, content_height))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, content_height, 539704575))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, 52.0, 759324927))
             Unit <- IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 36.0, "INSPECTOR", 4294967295))
