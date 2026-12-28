@@ -364,7 +364,13 @@ int ui_console(uint32_t handle, float x, float y, float width, float height)
     for (uint32_t i = 0; i < rows; ++i) {
         uint32_t index = (first + i) % 8u;
         float line_y = y + 2.0f + (float)i * 18.0f;
-        ui_draw_text(ui, x, line_y, ui->log_lines[index],
+        char visible[160];
+        size_t max_chars = (size_t)(width / 12.0f);
+        if (max_chars >= sizeof(visible))
+            max_chars = sizeof(visible) - 1u;
+        memcpy(visible, ui->log_lines[index], max_chars);
+        visible[max_chars] = '\0';
+        ui_draw_text(ui, x, line_y, visible,
                      i + 1u == rows ? 0xD7E2F0FFu : 0x9EADC2FFu, 1.5f);
     }
     glDisable(GL_SCISSOR_TEST);
