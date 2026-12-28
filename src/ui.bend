@@ -9,6 +9,9 @@ def begin(ui: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
 def panel(ui: U32, x: F32, y: F32, width: F32, height: F32, rgba: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
 
+def viewport(ui: U32, x: F32, y: F32, width: F32, height: F32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
+
 def text(ui: U32, x: F32, y: F32, value: String, rgba: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
 
