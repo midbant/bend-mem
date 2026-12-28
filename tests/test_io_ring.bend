@@ -17,12 +17,15 @@ def expect_failure_unit(result: Result<&1, &1, U32 & String, Unit>) -> IO(Unit):
     case Done{value}:
       IO.die(Unit, 1, "expected ring operation to fail")
 
-def check_equal(actual: U32, expected: U32) -> IO(Unit):
-  match U32.is_eq(actual, expected):
+def expect_bool(value: Bool) -> IO(Unit):
+  match value:
     case True{}:
       IO.pure(Unit, Unit{})
     case False{}:
       IO.die(Unit, 1, "ring value mismatch")
+
+def check_equal(actual: U32, expected: U32) -> IO(Unit):
+  expect_bool(U32.is_eq(actual, expected))
 
 def main() -> IO(Unit):
   do IO<Unit>:
