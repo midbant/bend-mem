@@ -8,8 +8,7 @@ def log_close(clicked: Bool, ui: U32) -> IO(Unit):
   match clicked:
     case True{}:
       do IO<Unit>:
-        Unit <- IO.try(Unit, Ui.log(ui, "Close clicked"))
-        Unit <- IO.try(Unit, Ui.log(ui, "Shutting down UI demo"))
+        Unit <- IO.try(Unit, Ui.log(ui, "Close clicked - shutting down UI demo"))
         IO.pure(Unit, Unit{})
     case False{}:
       IO.pure(Unit, Unit{})
