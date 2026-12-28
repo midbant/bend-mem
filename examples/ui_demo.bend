@@ -36,9 +36,9 @@ def select_tab(inspector_clicked: Bool, chat_clicked: Bool, active_tab: U32) -> 
 def tab_marker_x(chat_active: Bool, inspector_x: F32) -> F32:
   match chat_active:
     case True{}:
-      F32.add(inspector_x, 132.0)
+      F32.add(inspector_x, 140.0)
     case False{}:
-      F32.add(inspector_x, 12.0)
+      F32.add(inspector_x, 16.0)
 
 def render_tab_content(chat_active: Bool, ui: U32, inspector_x: F32) -> IO(Unit):
   match chat_active:
@@ -85,10 +85,10 @@ def run_loop(fuel: Nat, closed: Bool, active_tab: U32, +window: U32, +ui: U32, +
             Unit <- IO.try(Unit, Ui.viewport(ui, 320.0, 20.0, viewport_width, content_height))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, content_height, 539704575))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, 52.0, 759324927))
-            +inspector_tab_clicked: U32 <- IO.try(U32, Ui.button(ui, F32.add(inspector_x, 12.0), 28.0, 112.0, 32.0, "INSPECTOR"))
-            +chat_tab_clicked: U32 <- IO.try(U32, Ui.button(ui, F32.add(inspector_x, 136.0), 28.0, 112.0, 32.0, "AI CHAT"))
+            +inspector_tab_clicked: U32 <- IO.try(U32, Ui.button(ui, F32.add(inspector_x, 16.0), 28.0, 100.0, 28.0, "Inspector"))
+            +chat_tab_clicked: U32 <- IO.try(U32, Ui.button(ui, F32.add(inspector_x, 140.0), 28.0, 100.0, 28.0, "AI Chat"))
             +next_tab: U32 = select_tab(U32.is_eq(inspector_tab_clicked, 1), U32.is_eq(chat_tab_clicked, 1), active_tab)
-            Unit <- IO.try(Unit, Ui.panel(ui, tab_marker_x(U32.is_eq(next_tab, 1), inspector_x), 64.0, 112.0, 3.0, 1929379839))
+            Unit <- IO.try(Unit, Ui.panel(ui, tab_marker_x(U32.is_eq(next_tab, 1), inspector_x), 60.0, 100.0, 3.0, 1929379839))
             Unit <- render_tab_content(U32.is_eq(next_tab, 1), ui, inspector_x)
             Unit <- IO.try(Unit, Ui.panel(ui, 20.0, console_y, console_width, 160.0, 539704575))
             Unit <- IO.try(Unit, Ui.panel(ui, 20.0, console_y, console_width, 34.0, 759324927))
