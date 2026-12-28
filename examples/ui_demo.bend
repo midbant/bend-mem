@@ -4,6 +4,16 @@ import ../src/arena.bend as Arena
 import ../src/buffer.bend as Buffer
 import ../src/ui.bend as Ui
 
+def log_close(clicked: U32, ui: U32) -> IO(Unit):
+  match U32.is_eq(clicked, 1):
+    case True{}:
+      do IO<Unit>:
+        Unit <- IO.try(Unit, Ui.log(ui, "Close clicked"))
+        Unit <- IO.try(Unit, Ui.log(ui, "Shutting down UI demo"))
+        IO.pure(Unit, Unit{})
+    case False{}:
+      IO.pure(Unit, Unit{})
+
 def exit_requested(button_clicked: Bool, window_closed: U32) -> Bool:
   match button_clicked:
     case True{}:
@@ -37,6 +47,7 @@ def run_loop(fuel: Nat, closed: Bool, +window: U32, +ui: U32, +arena: U32, +buff
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 144.0, "GLFW / OpenGL", 2191112447))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 190.0, "Editor layout", 3100172031))
             +clicked: U32 <- IO.try(U32, Ui.button(ui, 40.0, button_y, 120.0, 42.0, "Close"))
+            Unit <- log_close(clicked, ui)
             Unit <- IO.try(Unit, Ui.viewport(ui, 320.0, 20.0, viewport_width, content_height))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, content_height, 539704575))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, 52.0, 759324927))
@@ -44,9 +55,7 @@ def run_loop(fuel: Nat, closed: Bool, +window: U32, +ui: U32, +arena: U32, +buff
             Unit <- IO.try(Unit, Ui.panel(ui, 20.0, console_y, console_width, 160.0, 539704575))
             Unit <- IO.try(Unit, Ui.panel(ui, 20.0, console_y, console_width, 34.0, 759324927))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, F32.add(console_y, 10.0), "CONSOLE", 4294967295))
-            Unit <- IO.try(Unit, Ui.text(ui, 40.0, F32.add(console_y, 50.0), "bend-SDK v2.0", 3100172031))
-            Unit <- IO.try(Unit, Ui.text(ui, 40.0, F32.add(console_y, 78.0), "UI prototype", 3100172031))
-            Unit <- IO.try(Unit, Ui.text(ui, 40.0, F32.add(console_y, 106.0), "console ready", 2191112447))
+            Unit <- IO.try(Unit, Ui.console(ui, 40.0, F32.add(console_y, 48.0), F32.sub(console_width, 40.0), 104.0))
             +window_closed: U32 <- IO.try(U32, Ui.should_close(ui))
             Unit <- IO.try(Unit, Ui.end(ui))
             run_loop(rest, exit_requested(U32.is_eq(clicked, 1), window_closed), window, ui, arena, buffer)
@@ -58,6 +67,10 @@ def main() -> IO(Unit):
     +arena: U32 <- IO.try(U32, Arena.create(64))
     +buffer: U32 <- IO.try(U32, Buffer.create(Buffer.BufferU32{}, 1))
     IO.print("bend-mem v2.0 UI demo: click Close to exit")
+    Unit <- IO.try(Unit, Ui.log(ui, "bend-SDK started"))
+    Unit <- IO.try(Unit, Ui.log(ui, "Immediate UI initialized"))
+    Unit <- IO.try(Unit, Ui.log(ui, "3D viewport ready"))
+    Unit <- IO.try(Unit, Ui.log(ui, "console ready"))
     Unit <- run_loop(4294967295n, False{}, window, ui, arena, buffer)
     Unit <- IO.try(Unit, Ui.shutdown(ui))
     Unit <- IO.try(Unit, Io.shutdown(window))
