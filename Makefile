@@ -58,7 +58,7 @@ core: build/test_core_api build/test_mem build/test_arena build/test_pool build/
 
 build/test_io_bin_api: tests/test_io_bin.bend src/core.bend src/io_bin.bend src/arena.bend src/buffer.bend src/arena.c src/buffer.c native/io_bin.c native/io_bin.h | build
 	$(BEND) tests/test_io_bin.bend -o build/test_io_bin_api.c
-	$(CC) $(BEND_CFLAGS) -I native build/test_io_bin_api.c src/arena.c src/buffer.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
+	$(CC) $(BEND_CFLAGS) -I native build/test_io_bin_api.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
 
 io: core build/io_bin.o build/test_io_bin_native build/test_io_bin_api build/test_io_ring
 
