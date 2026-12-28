@@ -47,7 +47,14 @@ def exit_requested(button_clicked: Bool, window_closed: U32) -> Bool:
     case False{}:
       U32.is_eq(window_closed, 1)
 
-def run_loop(fuel: Nat, closed: Bool, active_tab: U32, +window: U32, +ui: U32, +arena: U32, +buffer: U32) -> IO(Unit):
+def wait_until_input(closed: Bool, ui: U32) -> IO(Unit):
+  match closed:
+    case True{}:
+      IO.pure(Unit, Unit{})
+    case False{}:
+      IO.try(Unit, Ui.wait_events(ui))
+
+def run_loop(fuel: Nat, closed: Bool, active_tab: U32, enabled: U32, slider_value: F32, +window: U32, +ui: U32, +arena: U32, +buffer: U32) -> IO(Unit):
   match fuel:
     case 0n:
       IO.pure(Unit, Unit{})
@@ -70,8 +77,11 @@ def run_loop(fuel: Nat, closed: Bool, active_tab: U32, +window: U32, +ui: U32, +
             Unit <- IO.try(Unit, Ui.panel(ui, 20.0, 20.0, 280.0, 52.0, 759324927))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 36.0, "bend-SDK", 4294967295))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 112.0, "Immediate UI", 3100172031))
-            Unit <- IO.try(Unit, Ui.text(ui, 40.0, 144.0, "GLFW / OpenGL", 2191112447))
+            Unit <- IO.try(Unit, Ui.text(ui, 40.0, 144.0, "UI overlay backend", 2191112447))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 190.0, "Editor layout", 3100172031))
+            +next_enabled: U32 <- IO.try(U32, Ui.checkbox(ui, 40.0, 230.0, "Enable feature", enabled))
+            +next_slider_value: F32 <- IO.try(F32, Ui.slider_f32(ui, 40.0, 270.0, 200.0, 18.0, slider_value, 0.0, 1.0))
+            Unit <- IO.try(Unit, Ui.progress_bar(ui, 40.0, 302.0, 200.0, 12.0, next_slider_value))
             +test_clicked: U32 <- IO.try(U32, Ui.button(ui, 40.0, F32.sub(button_y, 52.0), 120.0, 42.0, "Test Log"))
             +clicked: U32 <- IO.try(U32, Ui.button(ui, 40.0, button_y, 120.0, 42.0, "Close"))
             Unit <- log_click(U32.is_eq(clicked, 1), U32.is_eq(test_clicked, 1), ui)
@@ -88,12 +98,20 @@ def run_loop(fuel: Nat, closed: Bool, active_tab: U32, +window: U32, +ui: U32, +
             Unit <- IO.try(Unit, Ui.console(ui, 40.0, F32.add(console_y, 48.0), F32.sub(console_width, 40.0), 104.0))
             +window_closed: U32 <- IO.try(U32, Ui.should_close(ui))
             Unit <- IO.try(Unit, Ui.end(ui))
-            run_loop(rest, exit_requested(U32.is_eq(clicked, 1), window_closed), next_tab, window, ui, arena, buffer)
+            +next_closed: Bool = exit_requested(U32.is_eq(clicked, 1), window_closed)
+            Unit <- wait_until_input(next_closed, ui)
+            run_loop(rest, next_closed, next_tab, next_enabled, next_slider_value, window, ui, arena, buffer)
 
-def main() -> IO(Unit):
+def create_ui(use_existing_gfx: Bool, window: U32, gfx: U32) -> IO(U32):
+  match use_existing_gfx:
+    case True{}:
+      Ui.init_with_gfx(window, gfx)
+    case False{}:
+      Ui.init(window)
+
+def run_ui(window: U32, gfx: U32, use_existing_gfx: Bool) -> IO(Unit):
   do IO<Unit>:
-    +window: U32 <- IO.try(U32, Io.init(960, 640, 0))
-    +ui: U32 <- IO.try(U32, Ui.init(window))
+    +ui: U32 <- IO.try(U32, create_ui(use_existing_gfx, window, gfx))
     +arena: U32 <- IO.try(U32, Arena.create(64))
     +buffer: U32 <- IO.try(U32, Buffer.create(Buffer.BufferU32{}, 1))
     IO.print("bend-mem v2.0 UI demo: click Close to exit")
@@ -101,9 +119,16 @@ def main() -> IO(Unit):
     Unit <- IO.try(Unit, Ui.log(ui, "Immediate UI initialized"))
     Unit <- IO.try(Unit, Ui.log(ui, "3D viewport ready"))
     Unit <- IO.try(Unit, Ui.log(ui, "console ready"))
-    Unit <- run_loop(4294967295n, False{}, 0, window, ui, arena, buffer)
+    Unit <- run_loop(4294967295n, False{}, 0, 1, 0.65, window, ui, arena, buffer)
     Unit <- IO.try(Unit, Ui.shutdown(ui))
     Unit <- IO.try(Unit, Io.shutdown(window))
     Unit <- IO.try(Unit, Buffer.destroy(buffer))
     Unit <- IO.try(Unit, Arena.destroy(arena))
+    IO.pure(Unit, Unit{})
+
+def main() -> IO(Unit):
+  do IO<Unit>:
+    +window: U32 <- IO.try(U32, Io.init(960, 640, 0))
+    Unit <- run_ui(window, 0, False{})
+    Unit <- IO.try(Unit, Io.shutdown(window))
     IO.pure(Unit, Unit{})

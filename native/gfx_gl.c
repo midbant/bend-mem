@@ -40,12 +40,95 @@ int gfx_init(uint32_t w,uint32_t*out){GLFWwindow*p=NULL;if(!out)return EINVAL;*o
 static GfxOverlayRect gfx_overlay_rects[GFX_OVERLAY_MAX_RECTS];
 static uint32_t gfx_overlay_rect_count = 0u;
 
+static int gfx_gl_draw_overlay(G *gfx)
+{
+    if (gfx_overlay_rect_count == 0u)
+        return 0;
+    int width = 0;
+    int height = 0;
+    glfwGetFramebufferSize(gfx->window, &width, &height);
+    if (width <= 0 || height <= 0)
+        return 0;
+
+    GLint program = 0;
+    GLint matrix_mode = GL_MODELVIEW;
+    GLint blend_factors[4] = { GL_ONE, GL_ZERO, GL_ONE, GL_ZERO };
+    GLint polygon_modes[2] = { GL_FILL, GL_FILL };
+    glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+    glGetIntegerv(GL_MATRIX_MODE, &matrix_mode);
+    glGetIntegerv(GL_BLEND_SRC_RGB, &blend_factors[0]);
+    glGetIntegerv(GL_BLEND_DST_RGB, &blend_factors[1]);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA, &blend_factors[2]);
+    glGetIntegerv(GL_BLEND_DST_ALPHA, &blend_factors[3]);
+    glGetIntegerv(GL_POLYGON_MODE, polygon_modes);
+    GLboolean blend_enabled = glIsEnabled(GL_BLEND);
+    GLboolean depth_enabled = glIsEnabled(GL_DEPTH_TEST);
+    GLboolean texture_enabled = glIsEnabled(GL_TEXTURE_2D);
+    GLboolean cull_enabled = glIsEnabled(GL_CULL_FACE);
+    GLboolean scissor_enabled = glIsEnabled(GL_SCISSOR_TEST);
+    GLfloat current_color[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    glGetFloatv(GL_CURRENT_COLOR, current_color);
+
+    glUseProgram(0u);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_SCISSOR_TEST);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
+                        GL_ONE_MINUS_SRC_ALPHA);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0.0, (double)width, (double)height, 0.0, -1.0, 1.0);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    glBegin(GL_QUADS);
+    for (uint32_t i = 0u; i < gfx_overlay_rect_count; ++i) {
+        const GfxOverlayRect *rect = &gfx_overlay_rects[i];
+        glColor4ub((GLubyte)(rect->rgba >> 24),
+                   (GLubyte)(rect->rgba >> 16),
+                   (GLubyte)(rect->rgba >> 8),
+                   (GLubyte)rect->rgba);
+        glVertex2f(rect->x, rect->y);
+        glVertex2f(rect->x + rect->w, rect->y);
+        glVertex2f(rect->x + rect->w, rect->y + rect->h);
+        glVertex2f(rect->x, rect->y + rect->h);
+    }
+    glEnd();
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode((GLenum)matrix_mode);
+
+    glBlendFuncSeparate((GLenum)blend_factors[0], (GLenum)blend_factors[1],
+                        (GLenum)blend_factors[2], (GLenum)blend_factors[3]);
+    glPolygonMode(GL_FRONT, (GLenum)polygon_modes[0]);
+    glPolygonMode(GL_BACK, (GLenum)polygon_modes[1]);
+    glColor4fv(current_color);
+    if (!blend_enabled)
+        glDisable(GL_BLEND);
+    if (depth_enabled)
+        glEnable(GL_DEPTH_TEST);
+    if (texture_enabled)
+        glEnable(GL_TEXTURE_2D);
+    if (cull_enabled)
+        glEnable(GL_CULL_FACE);
+    if (scissor_enabled)
+        glEnable(GL_SCISSOR_TEST);
+    glUseProgram((GLuint)program);
+    return glGetError() == GL_NO_ERROR ? 0 : EIO;
+}
+
 int gfx_begin_frame(uint32_t h,float r,float g,float b,float a){G*x=lookup(h);int w=0,he=0;if(!x)return EINVAL;gfx_overlay_rect_count=0u;glfwMakeContextCurrent(x->window);glfwGetFramebufferSize(x->window,&w,&he);glViewport(0,0,w,he);glClearColor(r,g,b,a);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);return glGetError()==GL_NO_ERROR?0:EIO;}
 int gfx_create_shader(uint32_t h,const char*vp,const char*fp,uint32_t*out){G*x=lookup(h);GLuint v,f,p;GLint ok=0;if(!x||!vp||!fp||!out)return EINVAL;*out=0;glfwMakeContextCurrent(x->window);v=compile(GL_VERTEX_SHADER,vp);if(!v)return EINVAL;f=compile(GL_FRAGMENT_SHADER,fp);if(!f){glDeleteShader(v);return EINVAL;}p=glCreateProgram();if(!p){glDeleteShader(v);glDeleteShader(f);return ENOMEM;}glAttachShader(p,v);glAttachShader(p,f);glLinkProgram(p);glDeleteShader(v);glDeleteShader(f);glGetProgramiv(p,GL_LINK_STATUS,&ok);if(!ok){glDeleteProgram(p);return EINVAL;}for(uint32_t i=0;i<NS;i++)if(!ss[i].active){if(!ss[i].gen)ss[i].gen=1;ss[i].id=p;ss[i].owner=h;ss[i].active=1;*out=handle(ss[i].gen,i);return 0;}glDeleteProgram(p);return ENOSPC;}
 int gfx_bind_instance_buffer(uint32_t h,uint32_t mem,uint32_t stride,uint32_t*out){G*x=lookup(h);void*ptr=NULL;size_t size=0;uint32_t actual=0;if(!x||!out||stride<16||stride%4)return EINVAL;*out=0;if(bend_buffer_view(mem,&ptr,&size,&actual)||!ptr||!size||stride!=actual||size%stride)return EINVAL;glfwMakeContextCurrent(x->window);for(uint32_t i=0;i<NB;i++)if(!bs[i].active){B*b=&bs[i];if(!b->gen)b->gen=1;glGenVertexArrays(1,&b->vao);glGenBuffers(1,&b->vbo);if(!b->vao||!b->vbo){if(b->vao)glDeleteVertexArrays(1,&b->vao);if(b->vbo)glDeleteBuffers(1,&b->vbo);return EIO;}glBindVertexArray(b->vao);glBindBuffer(GL_ARRAY_BUFFER,b->vbo);glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)size,ptr,GL_DYNAMIC_DRAW);glEnableVertexAttribArray(1);glVertexAttribPointer(1,4,GL_FLOAT,GL_FALSE,(GLsizei)stride,(const void*)0);glVertexAttribDivisor(1,1);glBindVertexArray(0);b->ptr=ptr;b->size=size;b->stride=stride;b->owner=h;b->active=1;*out=handle(b->gen,i);return glGetError()==GL_NO_ERROR?0:EIO;}return ENOSPC;}
 int gfx_draw_instanced(uint32_t h,uint32_t sh,uint32_t bh,uint32_t count){G*x=lookup(h);uint32_t si,sg,bi,bg;if(!x||decode(sh,NS,&si,&sg)||decode(bh,NB,&bi,&bg))return EINVAL;S*s=&ss[si];B*b=&bs[bi];if(!s->active||s->gen!=sg||s->owner!=h||!b->active||b->gen!=bg||b->owner!=h||(uint64_t)count*b->stride>b->size||count>INT32_MAX)return EINVAL;glfwMakeContextCurrent(x->window);glUseProgram(s->id);glBindVertexArray(b->vao);glBindBuffer(GL_ARRAY_BUFFER,b->vbo);glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)b->size,b->ptr,GL_DYNAMIC_DRAW);glDrawArraysInstanced(GL_TRIANGLES,0,3,(GLsizei)count);glBindVertexArray(0);return glGetError()==GL_NO_ERROR?0:EIO;}
-int gfx_end_frame(uint32_t h){G*x=lookup(h);if(!x)return EINVAL;glfwMakeContextCurrent(x->window);glfwSwapBuffers(x->window);gfx_overlay_rect_count=0u;return 0;}
+int gfx_end_frame(uint32_t h){G*x=lookup(h);if(!x)return EINVAL;glfwMakeContextCurrent(x->window);int code=gfx_gl_draw_overlay(x);gfx_overlay_rect_count=0u;if(code)return code;glfwSwapBuffers(x->window);return 0;}
 int gfx_shutdown(uint32_t h){G*x=lookup(h);if(!x)return EINVAL;glfwMakeContextCurrent(x->window);for(uint32_t i=0;i<NS;i++)if(ss[i].active&&ss[i].owner==h){glDeleteProgram(ss[i].id);ss[i].active=0;if(ss[i].gen<UINT32_MAX)ss[i].gen++;}for(uint32_t i=0;i<NB;i++)if(bs[i].active&&bs[i].owner==h){glDeleteBuffers(1,&bs[i].vbo);glDeleteVertexArrays(1,&bs[i].vao);bs[i].active=0;if(bs[i].gen<UINT32_MAX)bs[i].gen++;}x->active=0;x->window=NULL;if(x->gen<UINT32_MAX)x->gen++;return 0;}
+#ifndef BEND_GFX_GL_NO_BEND_FFI
 #ifndef io_res
 extern Term io_res(Env,IoWork*,Term);extern void io_eff(uint32_t,Term(*)(Env,Term*,IoWork*));
 #endif
@@ -84,6 +167,7 @@ Term gfx_draw_text_run(Env e, Term *f, IoWork *w) {
 }
 #if defined(CID____src_gfx_draw_text)
 static void __attribute__((constructor)) gfx_draw_text_use(void) { io_eff(CID(draw_text), gfx_draw_text_run); }
+#endif
 #endif
 
 int gfx_create_compute_pipeline(uint32_t gfx, const char *spirv_path, uint32_t *out) {

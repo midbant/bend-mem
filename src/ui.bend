@@ -3,10 +3,19 @@ import Base
 def init(window: U32) -> IO(Result<&1, &1, U32 & String, U32>):
   import "../native/ui.c"
 
+def init_with_gfx(window: U32, gfx: U32) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/ui.c"
+
 def begin(ui: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
 
 def panel(ui: U32, x: F32, y: F32, width: F32, height: F32, rgba: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
+
+def panel_begin(ui: U32, x: F32, y: F32, width: F32, height: F32, rgba: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
+
+def panel_end(ui: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
 
 def viewport(ui: U32, x: F32, y: F32, width: F32, height: F32) -> IO(Result<&1, &1, U32 & String, Unit>):
@@ -18,10 +27,25 @@ def text(ui: U32, x: F32, y: F32, value: String, rgba: U32) -> IO(Result<&1, &1,
 def button(ui: U32, x: F32, y: F32, width: F32, height: F32, label: String) -> IO(Result<&1, &1, U32 & String, U32>):
   import "../native/ui.c"
 
+def checkbox(ui: U32, x: F32, y: F32, label: String, checked: U32) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/ui.c"
+
+def slider_f32(ui: U32, x: F32, y: F32, width: F32, height: F32, value: F32, minimum: F32, maximum: F32) -> IO(Result<&1, &1, U32 & String, F32>):
+  import "../native/ui.c"
+
+def progress_bar(ui: U32, x: F32, y: F32, width: F32, height: F32, value: F32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
+
 def tab(ui: U32, x: F32, y: F32, width: F32, height: F32, label: String, active: U32) -> IO(Result<&1, &1, U32 & String, U32>):
   import "../native/ui.c"
 
 def end(ui: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
+
+def needs_redraw(ui: U32) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/ui.c"
+
+def wait_events(ui: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
 
 def should_close(ui: U32) -> IO(Result<&1, &1, U32 & String, U32>):

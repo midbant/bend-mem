@@ -1,4 +1,5 @@
 #include "io_bus.h"
+#include "io_glfw_bridge.h"
 #include <string.h>
 #ifndef io_res
 typedef uintptr_t Term;
@@ -15,17 +16,28 @@ extern void io_eff(uint32_t cid, Term (*run)(Env, Term*, IoWork*));
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 #include <errno.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
-typedef struct IoWindow { GLFWwindow* window; double last_time; float delta_time; IoBus bus; int key_states[8]; int mouse_states[3]; int active; } IoWindow;
+typedef struct IoWindow { GLFWwindow* window; double last_time; float delta_time; float scroll_y; uint32_t text_codepoint; uint32_t mouse_pressed; uint32_t mouse_released; IoBus bus; int key_states[8]; int mouse_states[3]; int active; } IoWindow;
 static IoWindow windows[16];
+static IoWindow* io_window(uint32_t h);
+static void io_glfw_scroll(GLFWwindow* window,double x,double y){
+ (void)x;for(uint32_t i=0;i<16;i++)if(windows[i].active&&windows[i].window==window){windows[i].scroll_y+=(float)y;break;}
+}
+static void io_glfw_character(GLFWwindow* window,unsigned int codepoint){
+ for(uint32_t i=0;i<16;i++)if(windows[i].active&&windows[i].window==window){windows[i].text_codepoint=(uint32_t)codepoint;break;}
+}
+static void io_glfw_mouse_button(GLFWwindow* window,int button,int action,int mods){
+ (void)mods;if(button<0||button>=3)return;for(uint32_t i=0;i<16;i++)if(windows[i].active&&windows[i].window==window){uint32_t bit=1u<<(unsigned)button;if(action==GLFW_PRESS)windows[i].mouse_pressed|=bit;else if(action==GLFW_RELEASE)windows[i].mouse_released|=bit;break;}
+}
 int io_glfw_init(uint32_t width,uint32_t height,uint32_t title_id,uint32_t* out_handle){
  (void)title_id; if(!out_handle||!width||!height)return EINVAL;
  if(!glfwInit())return EIO;
  for(uint32_t i=0;i<16;i++)if(!windows[i].active){
   GLFWwindow*w=glfwCreateWindow((int)width,(int)height,"bend-mem",NULL,NULL);
   if(!w){glfwTerminate();return EIO;}
-  windows[i].window=w;windows[i].last_time=glfwGetTime();windows[i].active=1;*out_handle=i+1;return 0;
+  memset(&windows[i],0,sizeof(windows[i]));windows[i].window=w;windows[i].last_time=glfwGetTime();windows[i].active=1;glfwSetScrollCallback(w,io_glfw_scroll);glfwSetCharCallback(w,io_glfw_character);glfwSetMouseButtonCallback(w,io_glfw_mouse_button);*out_handle=i+1;return 0;
  }
  glfwTerminate();return ENOSPC;
 }
@@ -37,12 +49,28 @@ int io_glfw_init_vk(uint32_t width,uint32_t height,uint32_t title_id,uint32_t* o
   GLFWwindow*w=glfwCreateWindow((int)width,(int)height,"bend-mem Vulkan",NULL,NULL);
   glfwDefaultWindowHints();
   if(!w){glfwTerminate();return EIO;}
-  windows[i].window=w;windows[i].last_time=glfwGetTime();windows[i].active=1;*out_handle=i+1;return 0;
+  memset(&windows[i],0,sizeof(windows[i]));windows[i].window=w;windows[i].last_time=glfwGetTime();windows[i].active=1;glfwSetScrollCallback(w,io_glfw_scroll);glfwSetCharCallback(w,io_glfw_character);glfwSetMouseButtonCallback(w,io_glfw_mouse_button);*out_handle=i+1;return 0;
  }
  glfwDefaultWindowHints();
  glfwTerminate();return ENOSPC;
 }
 static IoWindow* io_window(uint32_t h){if(!h||h>16||!windows[h-1].active)return NULL;return &windows[h-1];}
+int io_glfw_ui_get_input(uint32_t h,IoUiInput*out){
+ IoWindow*w=io_window(h);if(!w||!out)return EINVAL;memset(out,0,sizeof(*out));glfwPollEvents();
+ double x=0.0,y=0.0;int ww=0,wh=0,fw=0,fh=0;glfwGetCursorPos(w->window,&x,&y);glfwGetWindowSize(w->window,&ww,&wh);glfwGetFramebufferSize(w->window,&fw,&fh);
+ if(ww>0&&wh>0){out->mouse_x=(float)x*(float)fw/(float)ww;out->mouse_y=(float)y*(float)fh/(float)wh;}
+ out->width=fw>0?(uint32_t)fw:0u;out->height=fh>0?(uint32_t)fh:0u;
+ for(int i=0;i<3;i++)if(glfwGetMouseButton(w->window,i)==GLFW_PRESS)out->mouse_buttons|=1u<<(unsigned)i;
+ out->mouse_pressed=w->mouse_pressed;w->mouse_pressed=0u;out->mouse_released=w->mouse_released;w->mouse_released=0u;
+ if(glfwGetKey(w->window,GLFW_KEY_ESCAPE)==GLFW_PRESS)out->keys|=1u;
+ if(glfwGetKey(w->window,GLFW_KEY_LEFT_CONTROL)==GLFW_PRESS||glfwGetKey(w->window,GLFW_KEY_RIGHT_CONTROL)==GLFW_PRESS)out->keys|=2u;
+ if(glfwGetKey(w->window,GLFW_KEY_V)==GLFW_PRESS)out->keys|=4u;
+ if(glfwGetKey(w->window,GLFW_KEY_C)==GLFW_PRESS)out->keys|=8u;
+ out->scroll_y=w->scroll_y;w->scroll_y=0.0f;out->text_codepoint=w->text_codepoint;w->text_codepoint=0u;
+ if((out->keys&6u)==6u){const char*clipboard=glfwGetClipboardString(w->window);if(clipboard)snprintf(out->clipboard,sizeof(out->clipboard),"%s",clipboard);}
+ out->should_close=glfwWindowShouldClose(w->window)!=0;return 0;
+}
+int io_glfw_ui_wait_events(uint32_t h){IoWindow*w=io_window(h);if(!w)return EINVAL;glfwWaitEvents();return 0;}
 int io_glfw_poll(uint32_t h,uint32_t arena,uint32_t* count){
  IoWindow*w=io_window(h);if(!w||!count)return EINVAL;
  glfwPollEvents();int e=io_bus_init(&w->bus,arena);if(e)return e;

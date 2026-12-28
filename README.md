@@ -62,6 +62,8 @@ The proof suite is checked with **Bend 2.0.41** using `bend PROOF.bend`. The nor
 ## Build and verification
 
 - `make test`: native tests, Bend unit tests, the math proof checker, ECS tests (`test_ecs`), and the `example-ecs` build-and-run target (requires Bend 2.0.41).
+- `make ui-demo`: build and run the immediate-mode UI demo on the GLFW/OpenGL fallback (requires GLFW, OpenGL, and Bend 2.0.41). The native UI behavior test is headless and runs as part of `make test`; `make core` and `make io` remain free of graphics dependencies.
+- `make ui-demo-vk`: build and run the same UI over the existing Vulkan overlay path (requires GLFW, Vulkan, and Bend 2.0.41). `make core` and `make io` remain free of graphics dependencies.
 - `make bench`: run the 100,000- and 1,000,000-particle allocation cases.
 - `BEND_MEM_BENCH_50M=1 make bench`: additionally run the 50,000,000-particle case.
 - `build.bat`: run native checks and the Bend suite through WSL.
