@@ -9,12 +9,15 @@ def expect_failure_u32(result: Result<&1, &1, U32 & String, U32>) -> IO(Unit):
     case Done{value}:
       IO.die(Unit, 1, "expected binary I/O to reject invalid input")
 
-def expect_equal_u32(actual: U32, expected: U32, message: String) -> IO(Unit):
-  match U32.is_eq(actual, expected):
+def expect_bool(value: Bool, message: String) -> IO(Unit):
+  match value:
     case True{}:
       IO.pure(Unit, Unit{})
     case False{}:
       IO.die(Unit, 1, message)
+
+def expect_equal_u32(actual: U32, expected: U32, message: String) -> IO(Unit):
+  expect_bool(U32.is_eq(actual, expected), message)
 
 def main() -> IO(Unit):
   do IO<Unit>:
