@@ -17,13 +17,25 @@ extern Term term_pak(uint32_t, uint32_t);
 #define C_ID(x) 0
 #define CID C_ID
 #endif
-#endif
 
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static Term io_bin_result(Env env, IoWork *work, Term value, int code)
+{
+    work->code = code;
+    work->text = NULL;
+    return io_res(env, work, value);
+}
+
+static char *io_bin_path(Env env, Term path)
+{
+    uint64_t path_size = 0;
+    return io_cstr(env, path, &path_size);
+}
 
 static int io_bin_file_read_into_arena(const char *path, uint32_t arena,
                                        uint32_t offset, uint32_t capacity,
