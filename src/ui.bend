@@ -23,3 +23,9 @@ def should_close(ui: U32) -> IO(Result<&1, &1, U32 & String, U32>):
 
 def shutdown(ui: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
+
+def width(ui: U32) -> IO(Result<&1, &1, U32 & String, F32>):
+  import "../native/ui.c"
+
+def height(ui: U32) -> IO(Result<&1, &1, U32 & String, F32>):
+  import "../native/ui.c"
