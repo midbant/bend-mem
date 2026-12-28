@@ -1,7 +1,4 @@
 #include "io_bin.h"
-#include "arena_bridge.h"
-#include "buffer_bridge.h"
-#include "mem_handle.h"
 
 #include <errno.h>
 #include <stdint.h>
@@ -107,6 +104,12 @@ int io_bin_read_file_exact(const char *path, void *data, size_t size,
     return read_size == (uint64_t)size ? 0 : EINVAL;
 }
 
+#ifndef IO_BIN_NO_BEND_FFI
+#include "arena_bridge.h"
+#include "buffer_bridge.h"
+#include "mem_handle.h"
+
+#ifndef io_res
 typedef uintptr_t Term;
 typedef void *Env;
 typedef struct IoWork { int code; const char *text; } IoWork;
@@ -114,13 +117,12 @@ extern Term io_res(Env, IoWork *, Term);
 extern void io_eff(uint32_t, Term (*)(Env, Term *, IoWork *));
 extern char *io_cstr(Env, Term, uint64_t *);
 extern Term term_pak(uint32_t, uint32_t);
+#endif
 
 #ifndef CID
 #define C_ID(x) 0
 #define CID C_ID
 #endif
-
-#ifndef IO_BIN_NO_BEND_FFI
 
 static Term io_bin_result(Env env, IoWork *work, Term value, int code)
 {
