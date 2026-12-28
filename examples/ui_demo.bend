@@ -19,16 +19,19 @@ def log_click(close_clicked: Bool, test_clicked: Bool, ui: U32) -> IO(Unit):
         case False{}:
           IO.pure(Unit, Unit{})
 
+def select_inspector_tab(inspector_clicked: Bool, active_tab: U32) -> U32:
+  match inspector_clicked:
+    case True{}:
+      0
+    case False{}:
+      active_tab
+
 def select_tab(inspector_clicked: Bool, chat_clicked: Bool, active_tab: U32) -> U32:
   match chat_clicked:
     case True{}:
       1
     case False{}:
-      match inspector_clicked:
-        case True{}:
-          0
-        case False{}:
-          active_tab
+      select_inspector_tab(inspector_clicked, active_tab)
 
 def tab_marker_x(active_tab: U32, inspector_x: F32) -> F32:
   match U32.is_eq(active_tab, 1):
