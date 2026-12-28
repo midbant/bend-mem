@@ -32,3 +32,9 @@ def width(ui: U32) -> IO(Result<&1, &1, U32 & String, F32>):
 
 def height(ui: U32) -> IO(Result<&1, &1, U32 & String, F32>):
   import "../native/ui.c"
+
+def log(ui: U32, value: String) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
+
+def console(ui: U32, x: F32, y: F32, width: F32, height: F32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
