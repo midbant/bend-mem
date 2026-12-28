@@ -48,7 +48,7 @@ build/test_core_api: tests/test_core.bend src/core.bend src/arena.bend src/pool.
 
 build/test_io_ring: tests/test_io_ring.bend src/io_ring.bend src/arena.bend src/buffer.bend src/arena.c src/buffer.c native/io_ring.c native/io_bin.h | build
 	$(BEND) tests/test_io_ring.bend -o build/test_io_ring.c
-	$(CC) $(BEND_CFLAGS) -I native build/test_io_ring.c src/arena.c src/buffer.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
+	$(CC) $(BEND_CFLAGS) -I native build/test_io_ring.c native/mem_handle.c native/mem_sys.c $(NATIVE_LIBS) -o $@
 
 build/test_ecs: tests/test_ecs.bend src/ecs.bend src/ecs.c src/buffer.bend src/buffer.c native/mem_handle.c native/mem_sys.c | build
 	$(BEND) tests/test_ecs.bend -o build/test_ecs.c
