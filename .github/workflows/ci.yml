@@ -62,6 +62,8 @@ jobs:
           sudo apt-get install -y libglfw3-dev libvulkan-dev glslang-tools
       - name: Build and test project
         run: BEND="$HOME/.bend/bin/bend" make test
+      - name: Build immediate mode UI demo
+        run: BEND="$HOME/.bend/bin/bend" make build/ui_demo
       - name: Build Vulkan backend
         run: BEND="$HOME/.bend/bin/bend" make gfx-vk
       - name: Build GPU Compute 100k showcase
