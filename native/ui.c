@@ -17,41 +17,6 @@ extern void io_eff(uint32_t, Term (*)(Env, Term *, IoWork *));
 extern char *io_cstr(Env, Term, uint64_t *);
 extern Term term_pak(uint32_t, uint32_t);
 
-Term ui_width_run(Env env, Term *args, IoWork *work)
-{
-    UiState *ui = ui_lookup((uint32_t)args[0]);
-    if (!ui)
-        return ui_result(env, work, 0, EINVAL);
-    int width = 0;
-    int height = 0;
-    glfwGetWindowSize(ui->window, &width, &height);
-    float value = (float)width;
-    uint32_t bits = 0;
-    memcpy(&bits, &value, sizeof(bits));
-    return ui_result(env, work, (Term)bits, 0);
-}
-static void __attribute__((constructor)) ui_width_use(void)
-{
-    io_eff(CID(width), ui_width_run);
-}
-
-Term ui_height_run(Env env, Term *args, IoWork *work)
-{
-    UiState *ui = ui_lookup((uint32_t)args[0]);
-    if (!ui)
-        return ui_result(env, work, 0, EINVAL);
-    int width = 0;
-    int height = 0;
-    glfwGetWindowSize(ui->window, &width, &height);
-    float value = (float)height;
-    uint32_t bits = 0;
-    memcpy(&bits, &value, sizeof(bits));
-    return ui_result(env, work, (Term)bits, 0);
-}
-static void __attribute__((constructor)) ui_height_use(void)
-{
-    io_eff(CID(height), ui_height_run);
-}
 
 #endif
 
@@ -383,4 +348,40 @@ static void __attribute__((constructor)) ui_shutdown_use(void)
 {
     io_eff(CID(shutdown), ui_shutdown_run);
 }
+Term ui_width_run(Env env, Term *args, IoWork *work)
+{
+    UiState *ui = ui_lookup((uint32_t)args[0]);
+    if (!ui)
+        return ui_result(env, work, 0, EINVAL);
+    int width = 0;
+    int height = 0;
+    glfwGetWindowSize(ui->window, &width, &height);
+    float value = (float)width;
+    uint32_t bits = 0;
+    memcpy(&bits, &value, sizeof(bits));
+    return ui_result(env, work, (Term)bits, 0);
+}
+static void __attribute__((constructor)) ui_width_use(void)
+{
+    io_eff(CID(width), ui_width_run);
+}
+
+Term ui_height_run(Env env, Term *args, IoWork *work)
+{
+    UiState *ui = ui_lookup((uint32_t)args[0]);
+    if (!ui)
+        return ui_result(env, work, 0, EINVAL);
+    int width = 0;
+    int height = 0;
+    glfwGetWindowSize(ui->window, &width, &height);
+    float value = (float)height;
+    uint32_t bits = 0;
+    memcpy(&bits, &value, sizeof(bits));
+    return ui_result(env, work, (Term)bits, 0);
+}
+static void __attribute__((constructor)) ui_height_use(void)
+{
+    io_eff(CID(height), ui_height_run);
+}
+
 #endif
