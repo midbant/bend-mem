@@ -22,7 +22,7 @@ def run_loop(closed: Bool, +window: U32, +ui: U32, +arena: U32, +buffer: U32) ->
         Unit <- IO.try(Unit, Ui.panel(ui, 180.0, 130.0, 600.0, 52.0, 0x2D4260FF))
         Unit <- IO.try(Unit, Ui.text(ui, 218.0, 148.0, "bend-mem v2.0", 0xFFFFFFFF))
         Unit <- IO.try(Unit, Ui.text(ui, 220.0, 224.0, "Immediate Mode UI prototype", 0xB8C8DEFF))
-        Unit <- IO.try(Unit, Ui.text(ui, 220.0, 258.0, "GLFW + OpenGL", 0x8299B8FF))
+        Unit <- IO.try(Unit, Ui.text(ui, 220.0, 258.0, "GLFW / OpenGL", 0x8299B8FF))
         +clicked: U32 <- IO.try(U32, Ui.button(ui, 650.0, 420.0, 100.0, 42.0, "Close"))
         +window_closed: U32 <- IO.try(U32, Ui.should_close(ui))
         Unit <- IO.try(Unit, Ui.end(ui))
