@@ -94,7 +94,7 @@ gfx-gl: build/gfx_gl.o build/io_glfw_gfx.o build/io_bus.o
 
 io-glfw: build/io_glfw.o build/io_bus.o
 
-build/ui_demo: examples/ui_demo.bend src/ui.bend native/ui.c src/io.bend native/io_glfw.c native/io_bus.c native/io_bus.h native/io_glfw_bridge.h native/gfx_font8x8.h native/mem_handle.c native/mem_sys.c | build
+build/ui_demo: examples/ui_demo.bend src/ui.bend native/ui.c src/io.bend src/arena.bend src/arena.c src/buffer.bend src/buffer.c native/io_glfw.c native/io_bus.c native/io_bus.h native/io_glfw_bridge.h native/gfx_font8x8.h native/mem_handle.c native/mem_sys.c | build
 	$(BEND) examples/ui_demo.bend -o build/ui_demo.c
 	$(CC) $(BEND_CFLAGS) -D_GNU_SOURCE -I native build/ui_demo.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lGL -ldl -lpthread -lm -o $@
 
