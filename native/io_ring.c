@@ -1,19 +1,20 @@
-#include "io_bin.h"
+#include <errno.h>
+#include <stdint.h>
+#include <string.h>
+
+#ifndef IO_BIN_NO_BEND_FFI
 #include "arena_bridge.h"
 #include "buffer_bridge.h"
 #include "mem_handle.h"
 
-#include <errno.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
-
+#ifndef io_res
 typedef uintptr_t Term;
 typedef void *Env;
 typedef struct IoWork { int code; const char *text; } IoWork;
 extern Term io_res(Env, IoWork *, Term);
 extern void io_eff(uint32_t, Term (*)(Env, Term *, IoWork *));
 extern Term term_pak(uint32_t, uint32_t);
+#endif
 
 #ifndef CID
 #define C_ID(x) 0
@@ -24,163 +25,11 @@ extern Term term_pak(uint32_t, uint32_t);
 #define IO_BIN_RING_SLOT_MASK ((1u << IO_BIN_RING_SLOT_BITS) - 1u)
 #define IO_BIN_RING_GENERATION_MAX (UINT32_MAX >> IO_BIN_RING_SLOT_BITS)
 
-uint32_t io_bin_crc32(const void *data, size_t size)
-{
-    const uint8_t *bytes = (const uint8_t *)data;
-    uint32_t crc = UINT32_MAX;
-    for (size_t i = 0; i < size; ++i) {
-        crc ^= bytes[i];
-        for (uint32_t bit = 0; bit < 8u; ++bit) {
-            uint32_t mask = (uint32_t)-(int32_t)(crc & 1u);
-            crc = (crc >> 1) ^ (0xEDB88320u & mask);
-        }
-    }
-    return ~crc;
-}
-
-static void io_bin_encode_u32(uint8_t *out, uint32_t value)
-{
-    out[0] = (uint8_t)value;
-    out[1] = (uint8_t)(value >> 8);
-    out[2] = (uint8_t)(value >> 16);
-    out[3] = (uint8_t)(value >> 24);
-}
-
-static uint32_t io_bin_decode_u32(const uint8_t *bytes)
-{
-    return (uint32_t)bytes[0] |
-           ((uint32_t)bytes[1] << 8) |
-           ((uint32_t)bytes[2] << 16) |
-           ((uint32_t)bytes[3] << 24);
-}
-
-static void io_bin_encode_header(uint8_t out[IO_BIN_HEADER_SIZE],
-                                 const IoBinHeader *header)
-{
-    io_bin_encode_u32(out + IO_BIN_MAGIC_OFFSET, header->magic);
-    io_bin_encode_u32(out + IO_BIN_VERSION_OFFSET, header->version);
-    for (uint32_t i = 0; i < 8u; ++i)
-        out[IO_BIN_SIZE_OFFSET + i] = (uint8_t)(header->size >> (i * 8u));
-    io_bin_encode_u32(out + IO_BIN_CRC32_OFFSET, header->crc32);
-    io_bin_encode_u32(out + IO_BIN_RESERVED_OFFSET, header->reserved);
-}
-
-static void io_bin_decode_header(IoBinHeader *header,
-                                 const uint8_t bytes[IO_BIN_HEADER_SIZE])
-{
-    header->magic = io_bin_decode_u32(bytes + IO_BIN_MAGIC_OFFSET);
-    header->version = io_bin_decode_u32(bytes + IO_BIN_VERSION_OFFSET);
-    header->size = 0;
-    for (uint32_t i = 0; i < 8u; ++i)
-        header->size |= (uint64_t)bytes[IO_BIN_SIZE_OFFSET + i] << (i * 8u);
-    header->crc32 = io_bin_decode_u32(bytes + IO_BIN_CRC32_OFFSET);
-    header->reserved = io_bin_decode_u32(bytes + IO_BIN_RESERVED_OFFSET);
-}
-
-int io_bin_write_file(const char *path, const void *data, size_t size,
-                      uint32_t magic, uint32_t version, uint64_t *out_file_size)
-{
-    if (!path || (!data && size != 0) || !out_file_size ||
-        size > UINT64_MAX - IO_BIN_HEADER_SIZE)
-        return EINVAL;
-
-    IoBinHeader header = {
-        .magic = magic,
-        .version = version,
-        .size = (uint64_t)size,
-        .crc32 = io_bin_crc32(data, size),
-        .reserved = 0u
-    };
-    FILE *file = fopen(path, "wb");
-    if (!file)
-        return errno ? errno : EIO;
-    uint8_t encoded_header[IO_BIN_HEADER_SIZE];
-    io_bin_encode_header(encoded_header, &header);
-    size_t header_written = fwrite(encoded_header, 1, sizeof(encoded_header), file);
-    size_t data_written = size ? fwrite(data, 1, size, file) : 0;
-    int close_code = fclose(file);
-    if (header_written != sizeof(encoded_header) || data_written != size || close_code != 0)
-        return EIO;
-    *out_file_size = (uint64_t)IO_BIN_HEADER_SIZE + (uint64_t)size;
-    return 0;
-}
-
-static int io_bin_read_file_impl(const char *path, void *data, size_t capacity,
-                                 uint32_t magic, uint32_t version,
-                                 uint64_t *out_size, int exact_size)
-{
-    if (!path || (!data && capacity != 0) || !out_size)
-        return EINVAL;
-
-    FILE *file = fopen(path, "rb");
-    if (!file)
-        return errno ? errno : EIO;
-
-    uint8_t encoded_header[IO_BIN_HEADER_SIZE];
-    IoBinHeader header;
-    size_t header_read = fread(encoded_header, 1, sizeof(encoded_header), file);
-    if (header_read != sizeof(encoded_header)) {
-        fclose(file);
-        return EINVAL;
-    }
-    io_bin_decode_header(&header, encoded_header);
-    if (header.magic != magic ||
-        header.version != version || header.size > (uint64_t)capacity ||
-        (exact_size && header.size != (uint64_t)capacity) ||
-        header.size > SIZE_MAX) {
-        fclose(file);
-        return EINVAL;
-    }
-
-    size_t size = (size_t)header.size;
-    void *copy = size ? malloc(size) : NULL;
-    if (size && !copy) {
-        fclose(file);
-        return ENOMEM;
-    }
-    size_t data_read = size ? fread(copy, 1, size, file) : 0;
-    int trailing = fgetc(file);
-    int close_code = fclose(file);
-    if (data_read != size || trailing != EOF || close_code != 0) {
-        free(copy);
-        return EBADMSG;
-    }
-    if (io_bin_crc32(copy, size) != header.crc32) {
-        free(copy);
-        return EBADMSG;
-    }
-    if (size)
-        memcpy(data, copy, size);
-    free(copy);
-    *out_size = header.size;
-    return 0;
-}
-
-int io_bin_read_file(const char *path, void *data, size_t capacity,
-                     uint32_t magic, uint32_t version, uint64_t *out_size)
-{
-    return io_bin_read_file_impl(path, data, capacity, magic, version, out_size, 0);
-}
-
-int io_bin_read_file_exact(const char *path, void *data, size_t size,
-                           uint32_t magic, uint32_t version)
-{
-    uint64_t read_size = 0;
-    return io_bin_read_file_impl(path, data, size, magic, version, &read_size, 1);
-}
-
-#ifndef IO_BIN_NO_BEND_FFI
 static Term io_bin_result(Env env, IoWork *work, Term value, int code)
 {
     work->code = code;
     work->text = NULL;
     return io_res(env, work, value);
-}
-
-static char *io_bin_path(Env env, Term path)
-{
-    uint64_t path_size = 0;
-    return io_cstr(env, path, &path_size);
 }
 
 typedef struct IoBinRing {
@@ -369,3 +218,4 @@ static void __attribute__((constructor)) io_bin_ring_destroy_use(void)
     if (id != UINT32_MAX)
         io_eff(id, io_bin_ring_destroy_run);
 }
+#endif
