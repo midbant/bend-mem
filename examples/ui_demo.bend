@@ -19,6 +19,24 @@ def log_click(close_clicked: Bool, test_clicked: Bool, ui: U32) -> IO(Unit):
         case False{}:
           IO.pure(Unit, Unit{})
 
+def select_tab(inspector_clicked: Bool, chat_clicked: Bool, active_tab: U32) -> U32:
+  match chat_clicked:
+    case True{}:
+      1
+    case False{}:
+      match inspector_clicked:
+        case True{}:
+          0
+        case False{}:
+          active_tab
+
+def tab_marker_x(active_tab: U32, inspector_x: F32) -> F32:
+  match U32.is_eq(active_tab, 1):
+    case True{}:
+      F32.add(inspector_x, 132.0)
+    case False{}:
+      F32.add(inspector_x, 12.0)
+
 def exit_requested(button_clicked: Bool, window_closed: U32) -> Bool:
   match button_clicked:
     case True{}:
@@ -26,7 +44,7 @@ def exit_requested(button_clicked: Bool, window_closed: U32) -> Bool:
     case False{}:
       U32.is_eq(window_closed, 1)
 
-def run_loop(fuel: Nat, closed: Bool, +window: U32, +ui: U32, +arena: U32, +buffer: U32) -> IO(Unit):
+def run_loop(fuel: Nat, closed: Bool, active_tab: U32, +window: U32, +ui: U32, +arena: U32, +buffer: U32) -> IO(Unit):
   match fuel:
     case 0n:
       IO.pure(Unit, Unit{})
@@ -57,14 +75,22 @@ def run_loop(fuel: Nat, closed: Bool, +window: U32, +ui: U32, +arena: U32, +buff
             Unit <- IO.try(Unit, Ui.viewport(ui, 320.0, 20.0, viewport_width, content_height))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, content_height, 539704575))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, 52.0, 759324927))
-            Unit <- IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 36.0, "INSPECTOR", 4294967295))
+            +inspector_tab_clicked: U32 <- IO.try(U32, Ui.button(ui, F32.add(inspector_x, 12.0), 28.0, 112.0, 32.0, "INSPECTOR"))
+            +chat_tab_clicked: U32 <- IO.try(U32, Ui.button(ui, F32.add(inspector_x, 136.0), 28.0, 112.0, 32.0, "AI CHAT"))
+            +next_tab: U32 = select_tab(U32.is_eq(inspector_tab_clicked, 1), U32.is_eq(chat_tab_clicked, 1), active_tab)
+            Unit <- IO.try(Unit, Ui.panel(ui, tab_marker_x(next_tab, inspector_x), 64.0, 112.0, 3.0, 1929379839))
+            match U32.is_eq(next_tab, 1):
+              case True{}:
+                Unit <- IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 88.0, "AI CHAT", 4294967295))
+              case False{}:
+                Unit <- IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 88.0, "INSPECTOR", 4294967295))
             Unit <- IO.try(Unit, Ui.panel(ui, 20.0, console_y, console_width, 160.0, 539704575))
             Unit <- IO.try(Unit, Ui.panel(ui, 20.0, console_y, console_width, 34.0, 759324927))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, F32.add(console_y, 10.0), "CONSOLE", 4294967295))
             Unit <- IO.try(Unit, Ui.console(ui, 40.0, F32.add(console_y, 48.0), F32.sub(console_width, 40.0), 104.0))
             +window_closed: U32 <- IO.try(U32, Ui.should_close(ui))
             Unit <- IO.try(Unit, Ui.end(ui))
-            run_loop(rest, exit_requested(U32.is_eq(clicked, 1), window_closed), window, ui, arena, buffer)
+            run_loop(rest, exit_requested(U32.is_eq(clicked, 1), window_closed), next_tab, window, ui, arena, buffer)
 
 def main() -> IO(Unit):
   do IO<Unit>:
@@ -77,7 +103,7 @@ def main() -> IO(Unit):
     Unit <- IO.try(Unit, Ui.log(ui, "Immediate UI initialized"))
     Unit <- IO.try(Unit, Ui.log(ui, "3D viewport ready"))
     Unit <- IO.try(Unit, Ui.log(ui, "console ready"))
-    Unit <- run_loop(4294967295n, False{}, window, ui, arena, buffer)
+    Unit <- run_loop(4294967295n, False{}, 0, window, ui, arena, buffer)
     Unit <- IO.try(Unit, Ui.shutdown(ui))
     Unit <- IO.try(Unit, Io.shutdown(window))
     Unit <- IO.try(Unit, Buffer.destroy(buffer))
