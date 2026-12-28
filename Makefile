@@ -7,7 +7,7 @@ NATIVE_LIBS ?= -lpthread -lm
 APP_CFLAGS ?= -ffunction-sections -fdata-sections
 APP_LDFLAGS ?= -Wl,--gc-sections -s
 
-.PHONY: all clean test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k
+.PHONY: all clean test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k ui-demo
 
 all: build/mem_sys.o build/mem_handle.o build/ecs.o
 
@@ -93,6 +93,13 @@ build/io_glfw_gfx.o: native/io_glfw.c native/io_bus.h native/io_glfw_bridge.h | 
 gfx-gl: build/gfx_gl.o build/io_glfw_gfx.o build/io_bus.o
 
 io-glfw: build/io_glfw.o build/io_bus.o
+
+build/ui_demo: examples/ui_demo.bend src/ui.bend native/ui.c src/io.bend native/io_glfw.c native/io_bus.c native/io_bus.h native/io_glfw_bridge.h native/gfx_font8x8.h native/mem_handle.c native/mem_sys.c | build
+	$(BEND) examples/ui_demo.bend -o build/ui_demo.c
+	$(CC) $(BEND_CFLAGS) -D_GNU_SOURCE -I native build/ui_demo.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lGL -ldl -lpthread -lm -o $@
+
+ui-demo: build/ui_demo
+	./build/ui_demo
 
 build/gfx_ecs_demo: examples/gfx_ecs_demo.bend src/ecs.bend src/ecs.c src/buffer.bend src/buffer.c src/arena.bend src/arena.c src/io.bend src/io_ring.bend native/io_ring.c src/gfx.bend native/gfx_gl.c native/gfx_gl_api.h native/io_glfw.c native/io_bus.c native/mem_handle.c native/mem_sys.c examples/gfx_ecs.vert examples/gfx_ecs.frag | build
 	$(BEND) examples/gfx_ecs_demo.bend -o build/gfx_ecs_demo.c
