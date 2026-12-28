@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <GLFW/glfw3.h>
 #include <GL/gl.h>
@@ -35,6 +36,9 @@ typedef struct UiState {
     int active;
     int mouse_down;
     int mouse_pressed;
+    int mouse_released;
+    double mouse_press_x;
+    double mouse_press_y;
     int orbit_drag;
     double orbit_last_x;
     double orbit_last_y;
@@ -42,6 +46,11 @@ typedef struct UiState {
     float orbit_yaw;
     float orbit_pitch;
     float orbit_distance;
+    int cube_selected;
+    float cube_x;
+    float cube_y;
+    float cube_z;
+    float cube_scale;
     int framebuffer_width;
     int framebuffer_height;
     float scale_x;
@@ -151,6 +160,125 @@ static void ui_draw_text(UiState *ui, float x, float y, const char *text,
     }
 }
 
+
+static int ui_project_point(const float *model, const float *projection,
+                            int sx, int sy, int sw, int sh,
+                            const UiState *ui, float x, float y, float z,
+                            float *screen_x, float *screen_y)
+{
+    float eye_x = model[0] * x + model[4] * y + model[8] * z + model[12];
+    float eye_y = model[1] * x + model[5] * y + model[9] * z + model[13];
+    float eye_z = model[2] * x + model[6] * y + model[10] * z + model[14];
+    float eye_w = model[3] * x + model[7] * y + model[11] * z + model[15];
+    float clip_x = projection[0] * eye_x + projection[4] * eye_y +
+                   projection[8] * eye_z + projection[12] * eye_w;
+    float clip_y = projection[1] * eye_x + projection[5] * eye_y +
+                   projection[9] * eye_z + projection[13] * eye_w;
+    float clip_w = projection[3] * eye_x + projection[7] * eye_y +
+                   projection[11] * eye_z + projection[15] * eye_w;
+    if (clip_w <= 0.0001f)
+        return 0;
+    float ndc_x = clip_x / clip_w;
+    float ndc_y = clip_y / clip_w;
+    *screen_x = ((float)sx + (ndc_x + 1.0f) * 0.5f * (float)sw) /
+                ui->scale_x;
+    *screen_y = ((float)ui->framebuffer_height -
+                 ((float)sy + (ndc_y + 1.0f) * 0.5f * (float)sh)) /
+                ui->scale_y;
+    return 1;
+}
+
+static int ui_cube_hit_test(UiState *ui, int sx, int sy, int sw, int sh)
+{
+    float model[16];
+    float projection[16];
+    float min_x = 1.0e30f;
+    float min_y = 1.0e30f;
+    float max_x = -1.0e30f;
+    float max_y = -1.0e30f;
+    glGetFloatv(GL_MODELVIEW_MATRIX, model);
+    glGetFloatv(GL_PROJECTION_MATRIX, projection);
+    for (int i = 0; i < 8; ++i) {
+        float x = (i & 1) ? 0.75f : -0.75f;
+        float y = (i & 2) ? 0.75f : -0.75f;
+        float z = (i & 4) ? 0.75f : -0.75f;
+        float px = 0.0f;
+        float py = 0.0f;
+        if (!ui_project_point(model, projection, sx, sy, sw, sh,
+                             ui, x, y, z, &px, &py))
+            return 0;
+        if (px < min_x) min_x = px;
+        if (py < min_y) min_y = py;
+        if (px > max_x) max_x = px;
+        if (py > max_y) max_y = py;
+    }
+    return ui->mouse_press_x >= min_x - 4.0f &&
+           ui->mouse_press_x <= max_x + 4.0f &&
+           ui->mouse_press_y >= min_y - 4.0f &&
+           ui->mouse_press_y <= max_y + 4.0f;
+}
+
+static void ui_draw_cube(void)
+{
+    const float s = 0.75f;
+    glBegin(GL_QUADS);
+    glColor3f(0.20f, 0.58f, 0.92f);
+    glVertex3f(-s, -s, s);
+    glVertex3f(s, -s, s);
+    glVertex3f(s, s, s);
+    glVertex3f(-s, s, s);
+    glColor3f(0.12f, 0.37f, 0.68f);
+    glVertex3f(s, -s, -s);
+    glVertex3f(-s, -s, -s);
+    glVertex3f(-s, s, -s);
+    glVertex3f(s, s, -s);
+    glColor3f(0.28f, 0.68f, 0.94f);
+    glVertex3f(s, -s, s);
+    glVertex3f(s, -s, -s);
+    glVertex3f(s, s, -s);
+    glVertex3f(s, s, s);
+    glColor3f(0.10f, 0.30f, 0.58f);
+    glVertex3f(-s, -s, -s);
+    glVertex3f(-s, -s, s);
+    glVertex3f(-s, s, s);
+    glVertex3f(-s, s, -s);
+    glColor3f(0.38f, 0.75f, 0.98f);
+    glVertex3f(-s, s, s);
+    glVertex3f(s, s, s);
+    glVertex3f(s, s, -s);
+    glVertex3f(-s, s, -s);
+    glColor3f(0.08f, 0.23f, 0.43f);
+    glVertex3f(-s, -s, -s);
+    glVertex3f(s, -s, -s);
+    glVertex3f(s, -s, s);
+    glVertex3f(-s, -s, s);
+    glEnd();
+}
+
+static void ui_draw_cube_edges(void)
+{
+    const float s = 0.75f;
+    const float vertices[8][3] = {
+        {-s, -s, -s}, {s, -s, -s}, {-s, s, -s}, {s, s, -s},
+        {-s, -s, s}, {s, -s, s}, {-s, s, s}, {s, s, s}
+    };
+    const unsigned int edges[12][2] = {
+        {0, 1}, {0, 2}, {0, 4}, {1, 3}, {1, 5}, {2, 3},
+        {2, 6}, {3, 7}, {4, 5}, {4, 6}, {5, 7}, {6, 7}
+    };
+    glLineWidth(3.0f);
+    glColor3f(1.0f, 0.83f, 0.22f);
+    glBegin(GL_LINES);
+    for (unsigned int i = 0; i < 12u; ++i) {
+        const float *a = vertices[edges[i][0]];
+        const float *b = vertices[edges[i][1]];
+        glVertex3f(a[0], a[1], a[2]);
+        glVertex3f(b[0], b[1], b[2]);
+    }
+    glEnd();
+    glLineWidth(1.0f);
+}
+
 int ui_create(uint32_t window_handle, uint32_t *out_handle)
 {
     GLFWwindow *window = NULL;
@@ -167,8 +295,17 @@ int ui_create(uint32_t window_handle, uint32_t *out_handle)
                 ui->generation = 1u;
             ui->window = window;
             ui->mouse_down = 0;
+            ui->mouse_pressed = 0;
+            ui->mouse_released = 0;
+            ui->mouse_press_x = 0.0;
+            ui->mouse_press_y = 0.0;
             ui->orbit_drag = 0;
             ui->scroll_delta = 0.0;
+            ui->cube_selected = 0;
+            ui->cube_x = 0.0f;
+            ui->cube_y = 0.0f;
+            ui->cube_z = 0.0f;
+            ui->cube_scale = 1.0f;
             memset(ui->log_lines, 0, sizeof(ui->log_lines));
             ui->log_head = 0;
             ui->log_count = 0;
@@ -191,8 +328,12 @@ int ui_begin_frame(uint32_t handle)
         return EINVAL;
     glfwMakeContextCurrent(ui->window);
     glfwPollEvents();
+    int was_down = ui->mouse_down;
     int mouse_down = glfwGetMouseButton(ui->window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
-    ui->mouse_pressed = mouse_down && !ui->mouse_down;
+    ui->mouse_pressed = mouse_down && !was_down;
+    ui->mouse_released = !mouse_down && was_down;
+    if (ui->mouse_pressed)
+        glfwGetCursorPos(ui->window, &ui->mouse_press_x, &ui->mouse_press_y);
     ui->mouse_down = mouse_down;
     glfwGetFramebufferSize(ui->window, &ui->framebuffer_width,
                            &ui->framebuffer_height);
@@ -315,6 +456,31 @@ int ui_viewport(uint32_t handle, float x, float y, float width, float height)
     glVertex3f(0.0f, -1.0f, 2.5f);
     glEnd();
 
+    glPushMatrix();
+    glTranslatef(ui->cube_x, ui->cube_y, ui->cube_z);
+    glScalef(ui->cube_scale, ui->cube_scale, ui->cube_scale);
+    if (ui->mouse_released) {
+        double release_x = 0.0;
+        double release_y = 0.0;
+        glfwGetCursorPos(ui->window, &release_x, &release_y);
+        double dx = release_x - ui->mouse_press_x;
+        double dy = release_y - ui->mouse_press_y;
+        if (dx < 0.0) dx = -dx;
+        if (dy < 0.0) dy = -dy;
+        int press_inside = ui->mouse_press_x >= x &&
+                           ui->mouse_press_x <= x + width &&
+                           ui->mouse_press_y >= y &&
+                           ui->mouse_press_y <= y + height;
+        int release_inside = release_x >= x && release_x <= x + width &&
+                             release_y >= y && release_y <= y + height;
+        if (press_inside && release_inside && dx <= 5.0 && dy <= 5.0)
+            ui->cube_selected = ui_cube_hit_test(ui, sx, sy, sw, sh);
+    }
+    ui_draw_cube();
+    if (ui->cube_selected)
+        ui_draw_cube_edges();
+    glPopMatrix();
+
     glMatrixMode(GL_MODELVIEW);
     glPopMatrix();
     glMatrixMode(GL_PROJECTION);
@@ -381,6 +547,36 @@ int ui_console(uint32_t handle, float x, float y, float width, float height)
                      i + 1u == rows ? 0xD7E2F0FFu : 0x9EADC2FFu, 1.5f);
     }
     glDisable(GL_SCISSOR_TEST);
+    return glGetError() == GL_NO_ERROR ? 0 : EIO;
+}
+
+
+int ui_inspector(uint32_t handle, float x, float y)
+{
+    UiState *ui = ui_lookup(handle);
+    if (!ui)
+        return EINVAL;
+    if (!ui->cube_selected) {
+        ui_draw_text(ui, x, y, "No selection", 0xD7E2F0FFu, 1.5f);
+        return glGetError() == GL_NO_ERROR ? 0 : EIO;
+    }
+    char line[64];
+    ui_draw_text(ui, x, y, "OBJECT", 0x72A5EFFFu, 1.5f);
+    ui_draw_text(ui, x, y + 24.0f, "Name: Cube", 0xD7E2F0FFu, 1.5f);
+    ui_draw_text(ui, x, y + 58.0f, "TRANSFORM", 0x72A5EFFFu, 1.5f);
+    snprintf(line, sizeof(line), "Position X: %.2f", (double)ui->cube_x);
+    ui_draw_text(ui, x, y + 82.0f, line, 0xD7E2F0FFu, 1.5f);
+    snprintf(line, sizeof(line), "Position Y: %.2f", (double)ui->cube_y);
+    ui_draw_text(ui, x, y + 106.0f, line, 0xD7E2F0FFu, 1.5f);
+    snprintf(line, sizeof(line), "Position Z: %.2f", (double)ui->cube_z);
+    ui_draw_text(ui, x, y + 130.0f, line, 0xD7E2F0FFu, 1.5f);
+    ui_draw_text(ui, x, y + 164.0f, "Scale", 0x72A5EFFFu, 1.5f);
+    snprintf(line, sizeof(line), "X: %.2f", (double)ui->cube_scale);
+    ui_draw_text(ui, x, y + 188.0f, line, 0xD7E2F0FFu, 1.5f);
+    snprintf(line, sizeof(line), "Y: %.2f", (double)ui->cube_scale);
+    ui_draw_text(ui, x, y + 212.0f, line, 0xD7E2F0FFu, 1.5f);
+    snprintf(line, sizeof(line), "Z: %.2f", (double)ui->cube_scale);
+    ui_draw_text(ui, x, y + 236.0f, line, 0xD7E2F0FFu, 1.5f);
     return glGetError() == GL_NO_ERROR ? 0 : EIO;
 }
 
@@ -580,6 +776,17 @@ Term ui_console_run(Env env, Term *args, IoWork *work)
 static void __attribute__((constructor)) ui_console_use(void)
 {
     io_eff(CID(console), ui_console_run);
+}
+
+Term ui_inspector_run(Env env, Term *args, IoWork *work)
+{
+    int code = ui_inspector((uint32_t)args[0], ui_bits_to_f32(args[1]),
+                            ui_bits_to_f32(args[2]));
+    return ui_result(env, work, term_pak(CID(Unit), 0), code);
+}
+static void __attribute__((constructor)) ui_inspector_use(void)
+{
+    io_eff(CID(inspector), ui_inspector_run);
 }
 
 Term ui_width_run(Env env, Term *args, IoWork *work)

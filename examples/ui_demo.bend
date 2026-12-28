@@ -45,7 +45,9 @@ def render_tab_content(chat_active: Bool, ui: U32, inspector_x: F32) -> IO(Unit)
     case True{}:
       IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 88.0, "AI CHAT", 4294967295))
     case False{}:
-      IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 88.0, "INSPECTOR", 4294967295))
+      do IO<Unit>:
+        Unit <- IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 88.0, "INSPECTOR", 4294967295))
+        IO.try(Unit, Ui.inspector(ui, F32.add(inspector_x, 20.0), 118.0))
 
 def exit_requested(button_clicked: Bool, window_closed: U32) -> Bool:
   match button_clicked:

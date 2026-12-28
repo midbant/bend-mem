@@ -38,3 +38,6 @@ def log(ui: U32, value: String) -> IO(Result<&1, &1, U32 & String, Unit>):
 
 def console(ui: U32, x: F32, y: F32, width: F32, height: F32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
+
+def inspector(ui: U32, x: F32, y: F32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
