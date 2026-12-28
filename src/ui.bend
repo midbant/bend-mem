@@ -18,6 +18,9 @@ def text(ui: U32, x: F32, y: F32, value: String, rgba: U32) -> IO(Result<&1, &1,
 def button(ui: U32, x: F32, y: F32, width: F32, height: F32, label: String) -> IO(Result<&1, &1, U32 & String, U32>):
   import "../native/ui.c"
 
+def tab(ui: U32, x: F32, y: F32, width: F32, height: F32, label: String, active: U32) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/ui.c"
+
 def end(ui: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
 
