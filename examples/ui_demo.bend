@@ -4,14 +4,20 @@ import ../src/arena.bend as Arena
 import ../src/buffer.bend as Buffer
 import ../src/ui.bend as Ui
 
-def log_close(clicked: Bool, ui: U32) -> IO(Unit):
-  match clicked:
+def log_click(close_clicked: Bool, test_clicked: Bool, ui: U32) -> IO(Unit):
+  match close_clicked:
     case True{}:
       do IO<Unit>:
-        Unit <- IO.try(Unit, Ui.log(ui, "Close clicked - shutting down UI demo"))
+        Unit <- IO.try(Unit, Ui.log(ui, "Close clicked"))
         IO.pure(Unit, Unit{})
     case False{}:
-      IO.pure(Unit, Unit{})
+      match test_clicked:
+        case True{}:
+          do IO<Unit>:
+            Unit <- IO.try(Unit, Ui.log(ui, "Test button clicked"))
+            IO.pure(Unit, Unit{})
+        case False{}:
+          IO.pure(Unit, Unit{})
 
 def exit_requested(button_clicked: Bool, window_closed: U32) -> Bool:
   match button_clicked:
@@ -45,8 +51,9 @@ def run_loop(fuel: Nat, closed: Bool, +window: U32, +ui: U32, +arena: U32, +buff
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 112.0, "Immediate UI", 3100172031))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 144.0, "GLFW / OpenGL", 2191112447))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 190.0, "Editor layout", 3100172031))
+            +test_clicked: U32 <- IO.try(U32, Ui.button(ui, 40.0, F32.sub(button_y, 52.0), 120.0, 42.0, "Test Log"))
             +clicked: U32 <- IO.try(U32, Ui.button(ui, 40.0, button_y, 120.0, 42.0, "Close"))
-            Unit <- log_close(U32.is_eq(clicked, 1), ui)
+            Unit <- log_click(U32.is_eq(clicked, 1), U32.is_eq(test_clicked, 1), ui)
             Unit <- IO.try(Unit, Ui.viewport(ui, 320.0, 20.0, viewport_width, content_height))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, content_height, 539704575))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, 52.0, 759324927))
