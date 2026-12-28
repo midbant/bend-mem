@@ -1,5 +1,7 @@
 import Base
 import ../src/io.bend as Io
+import ../src/arena.bend as Arena
+import ../src/buffer.bend as Buffer
 import ../src/ui.bend as Ui
 
 def exit_requested(button_clicked: Bool, window_closed: U32) -> Bool:
@@ -9,7 +11,7 @@ def exit_requested(button_clicked: Bool, window_closed: U32) -> Bool:
     case False{}:
       U32.is_eq(window_closed, 1)
 
-def run_loop(closed: Bool, +window: U32, +ui: U32) -> IO(Unit):
+def run_loop(closed: Bool, +window: U32, +ui: U32, +arena: U32, +buffer: U32) -> IO(Unit):
   match closed:
     case True{}:
       IO.pure(Unit, Unit{})
@@ -24,14 +26,18 @@ def run_loop(closed: Bool, +window: U32, +ui: U32) -> IO(Unit):
         +clicked: U32 <- IO.try(U32, Ui.button(ui, 650.0, 420.0, 100.0, 42.0, "Close"))
         +window_closed: U32 <- IO.try(U32, Ui.should_close(ui))
         Unit <- IO.try(Unit, Ui.end(ui))
-        run_loop(exit_requested(U32.is_eq(clicked, 1), window_closed), window, ui)
+        run_loop(exit_requested(U32.is_eq(clicked, 1), window_closed), window, ui, arena, buffer)
 
 def main() -> IO(Unit):
   do IO<Unit>:
     +window: U32 <- IO.try(U32, Io.init(960, 640, 0))
     +ui: U32 <- IO.try(U32, Ui.init(window))
+    +arena: U32 <- IO.try(U32, Arena.create(64))
+    +buffer: U32 <- IO.try(U32, Buffer.create(Buffer.BufferU32{}, 1))
     IO.print("bend-mem v2.0 UI demo: click Close to exit")
-    Unit <- run_loop(False{}, window, ui)
+    Unit <- run_loop(False{}, window, ui, arena, buffer)
     Unit <- IO.try(Unit, Ui.shutdown(ui))
     Unit <- IO.try(Unit, Io.shutdown(window))
+    Unit <- IO.try(Unit, Buffer.destroy(buffer))
+    Unit <- IO.try(Unit, Arena.destroy(arena))
     IO.pure(Unit, Unit{})
