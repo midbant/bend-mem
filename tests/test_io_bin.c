@@ -11,6 +11,14 @@
 #define TEST_MAGIC 0x54455354u
 #define TEST_VERSION 1u
 
+_Static_assert(offsetof(IoBinHeader, magic) == IO_BIN_MAGIC_OFFSET, "magic header offset");
+_Static_assert(offsetof(IoBinHeader, version) == IO_BIN_VERSION_OFFSET, "version header offset");
+_Static_assert(offsetof(IoBinHeader, size) == IO_BIN_SIZE_OFFSET, "size header offset");
+_Static_assert(offsetof(IoBinHeader, crc32) == IO_BIN_CRC32_OFFSET, "CRC header offset");
+_Static_assert(offsetof(IoBinHeader, reserved) == IO_BIN_RESERVED_OFFSET, "reserved header offset");
+_Static_assert(sizeof(IoBinHeader) == IO_BIN_HEADER_SIZE, "binary header size");
+_Static_assert(IO_BIN_PAYLOAD_OFFSET == IO_BIN_HEADER_SIZE, "binary payload offset");
+
 static int overwrite_at(const char *path, long offset, const void *data, size_t size)
 {
     FILE *file = fopen(path, "r+b");

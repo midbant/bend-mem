@@ -68,6 +68,57 @@ law snapshot_header_size_is_20_bytes:
 law snapshot_header_size_preserves_u32_alignment:
   {MathMem.is_aligned(20n, 4n) == True{} : Bool}
 
+law binary_header_magic_offset_is_zero:
+  {MathMem.binary_header_magic_offset() == 0n : Nat}
+
+law binary_header_version_offset_is_4:
+  {MathMem.binary_header_version_offset() == 4n : Nat}
+
+law binary_header_size_offset_is_8:
+  {MathMem.binary_header_size_offset() == 8n : Nat}
+
+law binary_header_crc32_offset_is_16:
+  {MathMem.binary_header_crc32_offset() == 16n : Nat}
+
+law binary_header_reserved_offset_is_20:
+  {MathMem.binary_header_reserved_offset() == 20n : Nat}
+
+law binary_header_is_24_bytes:
+  {MathMem.binary_header_size() == 24n : Nat}
+
+law binary_payload_starts_after_header:
+  {MathMem.binary_payload_offset() == MathMem.binary_header_size() : Nat}
+
+law ring_next_wraps_at_capacity:
+  {MathMem.ring_next(1n, 2n) == MathMem.MathValid{0n} : MathMem.MathResult}
+
+law ring_next_advances_without_wrap:
+  {MathMem.ring_next(0n, 2n) == MathMem.MathValid{1n} : MathMem.MathResult}
+
+law ring_next_rejects_index_at_capacity:
+  {MathMem.ring_next(2n, 2n) == MathMem.MathInvalid{} : MathMem.MathResult}
+
+law ring_next_rejects_zero_capacity:
+  {MathMem.ring_next(0n, 0n) == MathMem.MathInvalid{} : MathMem.MathResult}
+
+law ring_accepts_write_below_capacity:
+  {MathMem.ring_can_write(1n, 2n) == True{} : Bool}
+
+law ring_rejects_write_at_capacity:
+  {MathMem.ring_can_write(2n, 2n) == False{} : Bool}
+
+law ring_rejects_read_when_empty:
+  {MathMem.ring_can_read(0n) == False{} : Bool}
+
+law ring_accepts_read_when_nonempty:
+  {MathMem.ring_can_read(1n) == True{} : Bool}
+
+law ring_count_is_bounded_by_capacity:
+  {MathMem.ring_count_within_capacity(2n, 2n) == True{} : Bool}
+
+law ring_count_rejects_overflow:
+  {MathMem.ring_count_within_capacity(3n, 2n) == False{} : Bool}
+
 def std430_vec2_is_8_bytes():
   {==}
 
@@ -111,4 +162,55 @@ def snapshot_header_size_is_20_bytes():
   {==}
 
 def snapshot_header_size_preserves_u32_alignment():
+  {==}
+
+def binary_header_magic_offset_is_zero():
+  {==}
+
+def binary_header_version_offset_is_4():
+  {==}
+
+def binary_header_size_offset_is_8():
+  {==}
+
+def binary_header_crc32_offset_is_16():
+  {==}
+
+def binary_header_reserved_offset_is_20():
+  {==}
+
+def binary_header_is_24_bytes():
+  {==}
+
+def binary_payload_starts_after_header():
+  {==}
+
+def ring_next_wraps_at_capacity():
+  {==}
+
+def ring_next_advances_without_wrap():
+  {==}
+
+def ring_next_rejects_index_at_capacity():
+  {==}
+
+def ring_next_rejects_zero_capacity():
+  {==}
+
+def ring_accepts_write_below_capacity():
+  {==}
+
+def ring_rejects_write_at_capacity():
+  {==}
+
+def ring_rejects_read_when_empty():
+  {==}
+
+def ring_accepts_read_when_nonempty():
+  {==}
+
+def ring_count_is_bounded_by_capacity():
+  {==}
+
+def ring_count_rejects_overflow():
   {==}

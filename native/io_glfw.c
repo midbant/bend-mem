@@ -12,10 +12,7 @@ extern void io_eff(uint32_t cid, Term (*run)(Env, Term*, IoWork*));
 #define C_ID(x) 0
 #define CID C_ID
 #endif
-#ifndef GLFW_INCLUDE_VULKAN
-#define GLFW_INCLUDE_VULKAN
-#endif
-#include <vulkan/vulkan.h>
+#define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 #include <errno.h>
 #include <stdint.h>

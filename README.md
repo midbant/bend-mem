@@ -25,7 +25,7 @@ Build the showcase with `make gpu-compute-100k` (requires Bend 2.0.41, GLFW, Vul
 
 ## APIs
 
-- **Core modules:** `src/core.bend` exposes Arena, Pool, Buffer, Mem, and MathMem without graphics dependencies. Import `src/io_bin.bend` separately for raw file I/O and CRC-checked binary files. `make core`, `make io`, and `make ecs` build those layers without Vulkan, GLFW, or OpenGL; `make gfx-vk` and `make full` add graphics backends.
+- **Core modules:** `src/core.bend` exposes Arena, Pool, Buffer, Mem, and MathMem without graphics dependencies. Import `src/io_bin.bend` separately for raw file I/O and CRC-checked binary files. `src/io.bend` exposes a fixed-size FIFO ring buffer backed by Arena storage; each enqueue/dequeue is O(1), and destroying the ring releases its handle while the arena owns storage until reset/destroy. `make core`, `make io`, and `make ecs` build those layers without Vulkan, GLFW, or OpenGL; `make app` links the headless ECS demo with section garbage collection and stripping; `make gfx-vk` and `make full` add graphics backends.
 - **Arena:** linear allocation with power-of-two alignment validation, checkpoint/restore, reset, and destruction.
 - **Pool:** fixed-size slots, free-stack allocation, generational block handles, double-free protection, and generation retirement.
 - **Typed buffers:** bounds-checked U32, F32, Vec3, and Mat4 component access.
