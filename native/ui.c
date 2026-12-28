@@ -34,6 +34,13 @@ typedef struct UiState {
     uint32_t generation;
     int active;
     int mouse_down;
+    int orbit_drag;
+    double orbit_last_x;
+    double orbit_last_y;
+    double scroll_delta;
+    float orbit_yaw;
+    float orbit_pitch;
+    float orbit_distance;
     int framebuffer_width;
     int framebuffer_height;
     float scale_x;
@@ -41,6 +48,15 @@ typedef struct UiState {
 } UiState;
 
 static UiState ui_states[UI_CAPACITY];
+
+static void ui_scroll_callback(GLFWwindow *window, double xoffset, double yoffset)
+{
+    (void)xoffset;
+    for (uint32_t i = 0; i < UI_CAPACITY; ++i) {
+        if (ui_states[i].active && ui_states[i].window == window)
+            ui_states[i].scroll_delta += yoffset;
+    }
+}
 
 static uint32_t ui_handle(uint32_t generation, uint32_t slot)
 {
@@ -147,7 +163,13 @@ int ui_create(uint32_t window_handle, uint32_t *out_handle)
                 ui->generation = 1u;
             ui->window = window;
             ui->mouse_down = 0;
+            ui->orbit_drag = 0;
+            ui->scroll_delta = 0.0;
+            ui->orbit_yaw = 35.0f;
+            ui->orbit_pitch = 48.0f;
+            ui->orbit_distance = 13.0f;
             ui->active = 1;
+            glfwSetScrollCallback(window, ui_scroll_callback);
             *out_handle = ui_handle(ui->generation, i);
             return 0;
         }
@@ -187,6 +209,108 @@ int ui_panel(uint32_t handle, float x, float y, float width, float height,
     if (!ui)
         return EINVAL;
     ui_fill(ui, x, y, width, height, ui_color(rgba));
+    return glGetError() == GL_NO_ERROR ? 0 : EIO;
+}
+
+
+int ui_viewport(uint32_t handle, float x, float y, float width, float height)
+{
+    UiState *ui = ui_lookup(handle);
+    if (!ui || width <= 0.0f || height <= 0.0f)
+        return EINVAL;
+
+    int sx = (int)(x * ui->scale_x);
+    int sy = ui->framebuffer_height - (int)((y + height) * ui->scale_y);
+    int sw = (int)(width * ui->scale_x);
+    int sh = (int)(height * ui->scale_y);
+    if (sx < 0) { sw += sx; sx = 0; }
+    if (sy < 0) { sh += sy; sy = 0; }
+    if (sx + sw > ui->framebuffer_width) sw = ui->framebuffer_width - sx;
+    if (sy + sh > ui->framebuffer_height) sh = ui->framebuffer_height - sy;
+    if (sw <= 0 || sh <= 0)
+        return 0;
+
+    double mouse_x = 0.0;
+    double mouse_y = 0.0;
+    glfwGetCursorPos(ui->window, &mouse_x, &mouse_y);
+    int down = glfwGetMouseButton(ui->window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+    int inside = mouse_x >= x && mouse_x <= x + width &&
+                 mouse_y >= y && mouse_y <= y + height;
+    if (down && inside) {
+        if (ui->orbit_drag) {
+            ui->orbit_yaw += (float)(mouse_x - ui->orbit_last_x) * 0.45f;
+            ui->orbit_pitch += (float)(mouse_y - ui->orbit_last_y) * 0.35f;
+            if (ui->orbit_pitch < 8.0f) ui->orbit_pitch = 8.0f;
+            if (ui->orbit_pitch > 85.0f) ui->orbit_pitch = 85.0f;
+        }
+        ui->orbit_drag = 1;
+    } else if (!down) {
+        ui->orbit_drag = 0;
+    }
+    ui->orbit_last_x = mouse_x;
+    ui->orbit_last_y = mouse_y;
+
+    ui->orbit_distance -= (float)ui->scroll_delta * 1.1f;
+    if (ui->orbit_distance < 3.0f) ui->orbit_distance = 3.0f;
+    if (ui->orbit_distance > 40.0f) ui->orbit_distance = 40.0f;
+    ui->scroll_delta = 0.0;
+
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glViewport(sx, sy, sw, sh);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(sx, sy, sw, sh);
+    glClearColor(0.035f, 0.045f, 0.065f, 1.0f);
+    glClearDepth(1.0);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glDisable(GL_SCISSOR_TEST);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+
+    float aspect = (float)sw / (float)sh;
+    float near_plane = 0.1f;
+    float top = near_plane * 0.57735026919f;
+    float right = top * aspect;
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glFrustum(-right, right, -top, top, near_plane, 100.0);
+
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    glTranslatef(0.0f, 0.0f, -ui->orbit_distance);
+    glRotatef(ui->orbit_pitch, 1.0f, 0.0f, 0.0f);
+    glRotatef(ui->orbit_yaw, 0.0f, 1.0f, 0.0f);
+    glTranslatef(0.0f, -0.7f, 0.0f);
+
+    glLineWidth(1.0f);
+    glBegin(GL_LINES);
+    for (int i = -10; i <= 10; ++i) {
+        float v = (float)i;
+        float shade = (i % 5 == 0) ? 0.30f : 0.16f;
+        glColor3f(shade, shade + 0.025f, shade + 0.05f);
+        glVertex3f(-10.0f, -1.0f, v);
+        glVertex3f(10.0f, -1.0f, v);
+        glVertex3f(v, -1.0f, -10.0f);
+        glVertex3f(v, -1.0f, 10.0f);
+    }
+    glColor3f(0.85f, 0.25f, 0.22f);
+    glVertex3f(0.0f, -1.0f, 0.0f);
+    glVertex3f(2.5f, -1.0f, 0.0f);
+    glColor3f(0.28f, 0.78f, 0.42f);
+    glVertex3f(0.0f, -1.0f, 0.0f);
+    glVertex3f(0.0f, 1.5f, 0.0f);
+    glColor3f(0.28f, 0.52f, 0.95f);
+    glVertex3f(0.0f, -1.0f, 0.0f);
+    glVertex3f(0.0f, -1.0f, 2.5f);
+    glEnd();
+
+    glMatrixMode(GL_MODELVIEW);
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glPopAttrib();
+    glViewport(0, 0, ui->framebuffer_width, ui->framebuffer_height);
     return glGetError() == GL_NO_ERROR ? 0 : EIO;
 }
 
@@ -245,6 +369,7 @@ int ui_destroy(uint32_t handle)
     UiState *ui = ui_lookup(handle);
     if (!ui)
         return EINVAL;
+    glfwSetScrollCallback(ui->window, NULL);
     ui->active = 0;
     ui->window = NULL;
     ui->mouse_down = 0;
@@ -284,6 +409,19 @@ Term ui_panel_run(Env env, Term *args, IoWork *work)
 static void __attribute__((constructor)) ui_panel_use(void)
 {
     io_eff(CID(panel), ui_panel_run);
+}
+
+
+Term ui_viewport_run(Env env, Term *args, IoWork *work)
+{
+    int code = ui_viewport((uint32_t)args[0], ui_bits_to_f32(args[1]),
+                           ui_bits_to_f32(args[2]), ui_bits_to_f32(args[3]),
+                           ui_bits_to_f32(args[4]));
+    return ui_result(env, work, term_pak(CID(Unit), 0), code);
+}
+static void __attribute__((constructor)) ui_viewport_use(void)
+{
+    io_eff(CID(viewport), ui_viewport_run);
 }
 
 Term ui_text_run(Env env, Term *args, IoWork *work)
