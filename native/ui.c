@@ -34,6 +34,7 @@ typedef struct UiState {
     uint32_t generation;
     int active;
     int mouse_down;
+    int mouse_pressed;
     int orbit_drag;
     double orbit_last_x;
     double orbit_last_y;
@@ -190,6 +191,9 @@ int ui_begin_frame(uint32_t handle)
         return EINVAL;
     glfwMakeContextCurrent(ui->window);
     glfwPollEvents();
+    int mouse_down = glfwGetMouseButton(ui->window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+    ui->mouse_pressed = mouse_down && !ui->mouse_down;
+    ui->mouse_down = mouse_down;
     glfwGetFramebufferSize(ui->window, &ui->framebuffer_width,
                            &ui->framebuffer_height);
     int window_width = 0;
@@ -398,11 +402,9 @@ int ui_button(uint32_t handle, float x, float y, float width, float height,
     double mouse_x = 0.0;
     double mouse_y = 0.0;
     glfwGetCursorPos(ui->window, &mouse_x, &mouse_y);
-    int down = glfwGetMouseButton(ui->window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
     int hovered = mouse_x >= x && mouse_x <= x + width &&
                   mouse_y >= y && mouse_y <= y + height;
-    *out_clicked = (uint32_t)(down && !ui->mouse_down && hovered);
-    ui->mouse_down = down;
+    *out_clicked = (uint32_t)(ui->mouse_pressed && hovered);
     uint32_t color = hovered ? 0x477FDFFFu : 0x315FAFFFu;
     ui_fill(ui, x, y, width, height, color);
     ui_fill(ui, x, y, width, 2.0f, 0x72A5EFFFu);
