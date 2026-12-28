@@ -33,12 +33,19 @@ def select_tab(inspector_clicked: Bool, chat_clicked: Bool, active_tab: U32) -> 
     case False{}:
       select_inspector_tab(inspector_clicked, active_tab)
 
-def tab_marker_x(active_tab: U32, inspector_x: F32) -> F32:
-  match U32.is_eq(active_tab, 1):
+def tab_marker_x(chat_active: Bool, inspector_x: F32) -> F32:
+  match chat_active:
     case True{}:
       F32.add(inspector_x, 132.0)
     case False{}:
       F32.add(inspector_x, 12.0)
+
+def render_tab_content(chat_active: Bool, ui: U32, inspector_x: F32) -> IO(Unit):
+  match chat_active:
+    case True{}:
+      IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 88.0, "AI CHAT", 4294967295))
+    case False{}:
+      IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 88.0, "INSPECTOR", 4294967295))
 
 def exit_requested(button_clicked: Bool, window_closed: U32) -> Bool:
   match button_clicked:
@@ -81,12 +88,8 @@ def run_loop(fuel: Nat, closed: Bool, active_tab: U32, +window: U32, +ui: U32, +
             +inspector_tab_clicked: U32 <- IO.try(U32, Ui.button(ui, F32.add(inspector_x, 12.0), 28.0, 112.0, 32.0, "INSPECTOR"))
             +chat_tab_clicked: U32 <- IO.try(U32, Ui.button(ui, F32.add(inspector_x, 136.0), 28.0, 112.0, 32.0, "AI CHAT"))
             +next_tab: U32 = select_tab(U32.is_eq(inspector_tab_clicked, 1), U32.is_eq(chat_tab_clicked, 1), active_tab)
-            Unit <- IO.try(Unit, Ui.panel(ui, tab_marker_x(next_tab, inspector_x), 64.0, 112.0, 3.0, 1929379839))
-            match U32.is_eq(next_tab, 1):
-              case True{}:
-                Unit <- IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 88.0, "AI CHAT", 4294967295))
-              case False{}:
-                Unit <- IO.try(Unit, Ui.text(ui, F32.add(inspector_x, 20.0), 88.0, "INSPECTOR", 4294967295))
+            Unit <- IO.try(Unit, Ui.panel(ui, tab_marker_x(U32.is_eq(next_tab, 1), inspector_x), 64.0, 112.0, 3.0, 1929379839))
+            Unit <- render_tab_content(U32.is_eq(next_tab, 1), ui, inspector_x)
             Unit <- IO.try(Unit, Ui.panel(ui, 20.0, console_y, console_width, 160.0, 539704575))
             Unit <- IO.try(Unit, Ui.panel(ui, 20.0, console_y, console_width, 34.0, 759324927))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, F32.add(console_y, 10.0), "CONSOLE", 4294967295))
