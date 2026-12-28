@@ -368,8 +368,11 @@ int ui_console(uint32_t handle, float x, float y, float width, float height)
         size_t max_chars = (size_t)(width / 12.0f);
         if (max_chars >= sizeof(visible))
             max_chars = sizeof(visible) - 1u;
-        memcpy(visible, ui->log_lines[index], max_chars);
-        visible[max_chars] = '\0';
+        size_t copy_len = strlen(ui->log_lines[index]);
+        if (copy_len > max_chars)
+            copy_len = max_chars;
+        memcpy(visible, ui->log_lines[index], copy_len);
+        visible[copy_len] = '\0';
         ui_draw_text(ui, x, line_y, visible,
                      i + 1u == rows ? 0xD7E2F0FFu : 0x9EADC2FFu, 1.5f);
     }
