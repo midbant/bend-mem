@@ -1,10 +1,14 @@
 #include "io_bin.h"
-
-#ifndef IO_BIN_NO_BEND_FFI
 #include "arena_bridge.h"
 #include "buffer_bridge.h"
 #include "mem_handle.h"
-#ifndef io_res
+
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
 typedef uintptr_t Term;
 typedef void *Env;
 typedef struct IoWork { int code; const char *text; } IoWork;
@@ -12,17 +16,13 @@ extern Term io_res(Env, IoWork *, Term);
 extern void io_eff(uint32_t, Term (*)(Env, Term *, IoWork *));
 extern char *io_cstr(Env, Term, uint64_t *);
 extern Term term_pak(uint32_t, uint32_t);
-#endif
+
 #ifndef CID
 #define C_ID(x) 0
 #define CID C_ID
 #endif
 
-#include <errno.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#ifndef IO_BIN_NO_BEND_FFI
 
 static Term io_bin_result(Env env, IoWork *work, Term value, int code)
 {
