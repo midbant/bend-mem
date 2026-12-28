@@ -4,8 +4,8 @@ import ../src/arena.bend as Arena
 import ../src/buffer.bend as Buffer
 import ../src/ui.bend as Ui
 
-def log_close(clicked: U32, ui: U32) -> IO(Unit):
-  match U32.is_eq(clicked, 1):
+def log_close(clicked: Bool, ui: U32) -> IO(Unit):
+  match clicked:
     case True{}:
       do IO<Unit>:
         Unit <- IO.try(Unit, Ui.log(ui, "Close clicked"))
@@ -47,7 +47,7 @@ def run_loop(fuel: Nat, closed: Bool, +window: U32, +ui: U32, +arena: U32, +buff
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 144.0, "GLFW / OpenGL", 2191112447))
             Unit <- IO.try(Unit, Ui.text(ui, 40.0, 190.0, "Editor layout", 3100172031))
             +clicked: U32 <- IO.try(U32, Ui.button(ui, 40.0, button_y, 120.0, 42.0, "Close"))
-            Unit <- log_close(clicked, ui)
+            Unit <- log_close(U32.is_eq(clicked, 1), ui)
             Unit <- IO.try(Unit, Ui.viewport(ui, 320.0, 20.0, viewport_width, content_height))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, content_height, 539704575))
             Unit <- IO.try(Unit, Ui.panel(ui, inspector_x, 20.0, 260.0, 52.0, 759324927))
