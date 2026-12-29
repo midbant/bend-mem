@@ -39,6 +39,9 @@ def progress_bar(ui: U32, x: F32, y: F32, width: F32, height: F32, value: F32) -
 def tab(ui: U32, x: F32, y: F32, width: F32, height: F32, label: String, active: U32) -> IO(Result<&1, &1, U32 & String, U32>):
   import "../native/ui.c"
 
+def layout_button(ui: U32, width: F32, height: F32, label: String) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/ui.c"
+
 def end(ui: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
 
@@ -67,4 +70,10 @@ def console(ui: U32, x: F32, y: F32, width: F32, height: F32) -> IO(Result<&1, &
   import "../native/ui.c"
 
 def inspector(ui: U32, x: F32, y: F32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
+
+def inspector_bind(ui: U32, arena: U32, buffer: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
+
+def hex_u32(ui: U32, x: F32, y: F32, label: String, value: U32, rgba: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
