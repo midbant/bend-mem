@@ -90,7 +90,12 @@ The `gfx` API has two backends:
 Select a backend explicitly with `--gfx=auto|vk|fallback` on the command line (Linux, read from `/proc/self/cmdline`) or with the `BEND_GFX` environment variable (the command line wins). `vk` fails when Vulkan is unavailable; `fallback` fails on a Vulkan window. The active backend is printed to stderr as `gfx backend: …`.
 
 Only one backend is active per process. The Bend demos still import their backend directly (`src/gfx_vk.bend` or `src/gfx.bend`); the dispatcher is used by C builds through `native/io_glfw_auto.c` and `native/gfx_select.c`.
+Only one backend is active per process. The Bend demos still import their backend directly (`src/gfx_vk.bend` or `src/gfx.bend`); the dispatcher is used by C builds through `native/io_glfw_auto.c` and `native/gfx_select.c`.
 
+## MCP server
+
+`python3 tools/mcp/server.py` starts a stdio MCP server (JSON-RPC 2.0, Python 3 standard library only). It exposes eight tools: `run_tests`, `build_shaders`, `inspect_gpu_limits`, `run_1m_parity`, `read_sdk_docs` (`llms`, `readme`, `modules`, `examples`), `scan_assets` (models, textures and audio under a folder of the repository), `verify_proofs` (`bend PROOF.bend`), and `build_app` (`app`, `ecs_turn_based`, `particles_bench`). Paths are relative to the repository root. Absolute paths, `..`, and unlisted build targets are rejected. Details: `tools/mcp/README.md`.
+>
 ## Build and verification
 
 - `make test`: native tests, Bend unit tests, the math proof checker, ECS tests (`test_ecs`), and the `example-ecs` build-and-run target (requires Bend 2.0.41).

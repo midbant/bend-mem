@@ -48,11 +48,38 @@ def _list_tools(_params: dict) -> dict:
             {
                 "name": name,
                 "description": tool.description,
-                "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+                "inputSchema": tool.schema,
             }
             for name, tool in TOOLS.items()
         ]
     }
+
+
+_JSON_TYPES = {
+    "string": lambda v: isinstance(v, str),
+    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+    "boolean": lambda v: isinstance(v, bool),
+}
+
+
+def _validate_arguments(schema: dict, arguments: dict) -> None:
+    """Check arguments against the subset of JSON Schema the tools use (type, enum, required, maxLength)."""
+    properties = schema.get("properties", {})
+    for key in arguments:
+        if key not in properties and schema.get("additionalProperties", True) is False:
+            raise RpcError(INVALID_PARAMS, f"unknown argument: {key}")
+    for key in schema.get("required", []):
+        if key not in arguments:
+            raise RpcError(INVALID_PARAMS, f"missing argument: {key}")
+    for key, value in arguments.items():
+        spec = properties.get(key, {})
+        kind = spec.get("type")
+        if kind in _JSON_TYPES and not _JSON_TYPES[kind](value):
+            raise RpcError(INVALID_PARAMS, f"argument {key} must be a {kind}")
+        if "enum" in spec and value not in spec["enum"]:
+            raise RpcError(INVALID_PARAMS, f"argument {key} must be one of: {', '.join(map(str, spec['enum']))}")
+        if isinstance(value, str) and len(value) > spec.get("maxLength", len(value)):
+            raise RpcError(INVALID_PARAMS, f"argument {key} is longer than {spec['maxLength']} characters")
 
 
 def _call_tool(params: dict) -> dict:
@@ -60,10 +87,11 @@ def _call_tool(params: dict) -> dict:
     if not isinstance(name, str) or name not in TOOLS:
         raise RpcError(INVALID_PARAMS, f"unknown tool: {name!r}")
     arguments = params.get("arguments", {})
-    if not isinstance(arguments, dict) or arguments:
-        raise RpcError(INVALID_PARAMS, f"tool {name} takes no arguments")
+    if not isinstance(arguments, dict):
+        raise RpcError(INVALID_PARAMS, f"tool {name} arguments must be an object")
+    _validate_arguments(TOOLS[name].schema, arguments)
     try:
-        result = TOOLS[name].handler()
+        result = TOOLS[name].handler(**arguments)
     except ToolError as exc:
         return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
     return {
