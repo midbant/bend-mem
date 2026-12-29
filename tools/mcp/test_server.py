@@ -1,6 +1,11 @@
 import json
 import io
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import bend_tools
@@ -42,15 +47,18 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(server.handle_message({"jsonrpc": "2.0", "method": "notifications/initialized"}))
         self.assertIsNone(server.handle_line('{"jsonrpc":"2.0","method":"notifications/initialized"}'))
 
-    def test_tools_list_exposes_four_tools_without_arguments(self):
-        tools = rpc("tools/list")["result"]["tools"]
+    def test_tools_list_exposes_all_roadmap_tools_with_schemas(self):
+        tools = {t["name"]: t for t in rpc("tools/list")["result"]["tools"]}
         self.assertEqual(
-            sorted(t["name"] for t in tools),
-            ["build_shaders", "inspect_gpu_limits", "run_1m_parity", "run_tests"],
+            sorted(tools),
+            ["build_app", "build_shaders", "inspect_gpu_limits", "read_sdk_docs",
+             "run_1m_parity", "run_tests", "scan_assets", "verify_proofs"],
         )
-        for tool in tools:
-            self.assertEqual(tool["inputSchema"]["type"], "object")
-            self.assertFalse(tool["inputSchema"]["additionalProperties"])
+        for name, tool in tools.items():
+            self.assertEqual(tool["inputSchema"]["type"], "object", name)
+            self.assertFalse(tool["inputSchema"]["additionalProperties"], name)
+        self.assertEqual(tools["run_tests"]["inputSchema"]["properties"], {})
+        self.assertEqual(tools["build_app"]["inputSchema"]["required"], ["target"])
 
     def test_unknown_method_and_invalid_request(self):
         self.assertEqual(rpc("tools/nope")["error"]["code"], server.METHOD_NOT_FOUND)
@@ -170,6 +178,132 @@ class ToolTests(unittest.TestCase):
         self.assertTrue(result.timed_out)
         self.assertIsNone(result.returncode)
         self.assertLess(result.duration_s, 10)
+
+
+class ArgumentValidationTests(unittest.TestCase):
+    def call(self, name, arguments):
+        return rpc("tools/call", {"name": name, "arguments": arguments})
+
+    def test_schema_rejects_wrong_type_enum_and_missing_required(self):
+        self.assertEqual(self.call("read_sdk_docs", {"topic": "secrets"})["error"]["code"], server.INVALID_PARAMS)
+        self.assertEqual(self.call("read_sdk_docs", {"topic": 3})["error"]["code"], server.INVALID_PARAMS)
+        self.assertEqual(self.call("build_app", {})["error"]["code"], server.INVALID_PARAMS)
+        self.assertEqual(self.call("build_app", {"target": "../../etc"})["error"]["code"], server.INVALID_PARAMS)
+
+    def test_client_cannot_inject_root_or_runner(self):
+        self.assertEqual(self.call("scan_assets", {"root": "/"})["error"]["code"], server.INVALID_PARAMS)
+        self.assertEqual(self.call("verify_proofs", {"runner": "x"})["error"]["code"], server.INVALID_PARAMS)
+
+
+class RepoToolTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        (self.root / "examples").mkdir()
+        (self.root / "src").mkdir()
+        (self.root / "assets").mkdir()
+        (self.root / "build").mkdir()
+        (self.root / "llms.txt").write_text("llms body", encoding="utf-8")
+        (self.root / "README.md").write_text("readme body", encoding="utf-8")
+        (self.root / "examples" / "demo.bend").write_text("def main():\n  1\n", encoding="utf-8")
+        (self.root / "src" / "ui.bend").write_text('import "../native/ui.c"\ndef draw(x):\n  x\n', encoding="utf-8")
+        for name, size in [("hero.glb", 10), ("ground.png", 20), ("theme.ogg", 5), ("notes.txt", 3)]:
+            (self.root / "assets" / name).write_bytes(b"x" * size)
+        (self.root / "build" / "skipped.glb").write_bytes(b"y")
+
+    def test_read_sdk_docs_topics(self):
+        docs = bend_tools.read_sdk_docs(topic="llms", root=self.root)
+        self.assertEqual((docs["source"], docs["text"], docs["truncated"]), ("llms.txt", "llms body", False))
+        modules = bend_tools.read_sdk_docs(topic="modules", root=self.root)["modules"]
+        self.assertEqual(modules[0]["defs"], ["draw"])
+        self.assertEqual(modules[0]["native_imports"], ["../native/ui.c"])
+        listed = bend_tools.read_sdk_docs(topic="examples", root=self.root)
+        self.assertEqual(listed["examples"], ["examples/demo.bend"])
+        example = bend_tools.read_sdk_docs(topic="examples", path="examples/demo.bend", root=self.root)
+        self.assertIn("def main", example["text"])
+
+    def test_read_sdk_docs_rejects_bad_paths(self):
+        for bad in ["../secret.bend", "/etc/passwd", "src/ui.bend", "examples/missing.bend"]:
+            with self.subTest(path=bad), self.assertRaises(bend_tools.ToolError):
+                bend_tools.read_sdk_docs(topic="examples", path=bad, root=self.root)
+        with self.assertRaises(bend_tools.ToolError):
+            bend_tools.read_sdk_docs(topic="readme", path="examples/demo.bend", root=self.root)
+
+    def test_read_sdk_docs_caps_output(self):
+        (self.root / "llms.txt").write_text("a" * (bend_tools.DOC_LIMIT + 50), encoding="utf-8")
+        docs = bend_tools.read_sdk_docs(topic="llms", root=self.root)
+        self.assertTrue(docs["truncated"])
+        self.assertEqual(len(docs["text"]), bend_tools.DOC_LIMIT)
+
+    def test_scan_assets_reports_paths_sizes_and_skips_build(self):
+        scan = bend_tools.scan_assets(root=self.root)
+        paths = {a["path"]: a for a in scan["assets"]}
+        self.assertEqual(set(paths), {"assets/hero.glb", "assets/ground.png", "assets/theme.ogg"})
+        self.assertEqual(paths["assets/ground.png"], {"path": "assets/ground.png", "kind": "texture", "bytes": 20})
+        self.assertEqual(scan["counts"], {"model": 1, "texture": 1, "audio": 1})
+        sub = bend_tools.scan_assets(path="assets", root=self.root)
+        self.assertEqual(sub["root"], "assets")
+        self.assertEqual(len(sub["assets"]), 3)
+
+    def test_scan_assets_rejects_escape_and_non_directories(self):
+        with self.assertRaises(bend_tools.ToolError):
+            bend_tools.scan_assets(path="../", root=self.root)
+        with self.assertRaises(bend_tools.ToolError):
+            bend_tools.scan_assets(path="llms.txt", root=self.root)
+
+    def test_scan_assets_truncates_listing_but_counts_everything(self):
+        with mock.patch.object(bend_tools, "ASSET_LIMIT", 2):
+            scan = bend_tools.scan_assets(root=self.root)
+        self.assertEqual(len(scan["assets"]), 2)
+        self.assertTrue(scan["truncated"])
+        self.assertEqual(sum(scan["counts"].values()), 3)
+
+    def test_verify_proofs_runs_bend_proof_as_argv(self):
+        calls = []
+        data = bend_tools.verify_proofs(runner=fake_runner(0, "ok", calls=calls))
+        self.assertEqual(calls, [["bend", "PROOF.bend"]])
+        self.assertEqual(data["status"], "passed")
+
+    def test_build_app_only_accepts_allowlisted_targets(self):
+        calls = []
+        data = bend_tools.build_app("ecs_turn_based", runner=fake_runner(1, "", "clang: error", calls=calls))
+        self.assertEqual(calls, [["make", "build/ecs_turn_based"]])
+        self.assertEqual((data["status"], data["artifact"]), ("failed", None))
+        self.assertIn("clang: error", data["stderr"]["text"])
+        with self.assertRaises(bend_tools.ToolError):
+            bend_tools.build_app("../evil", runner=fake_runner(calls=calls))
+
+
+class StdioSmokeTest(unittest.TestCase):
+    """Runs tools/mcp/server.py as a subprocess over stdio, as an MCP client would."""
+
+    def test_stdio_session_lists_tools_and_reads_docs(self):
+        messages = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+             "params": {"name": "read_sdk_docs", "arguments": {"topic": "llms"}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+             "params": {"name": "scan_assets", "arguments": {"path": "../"}}},
+        ]
+        payload = "\n".join(json.dumps(m) for m in messages) + "\n"
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        proc = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("server.py"))],
+            input=payload, capture_output=True, text=True, timeout=60, env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        replies = {r["id"]: r for r in map(json.loads, proc.stdout.splitlines())}
+        self.assertEqual(len(replies), 4)
+        names = [t["name"] for t in replies[2]["result"]["tools"]]
+        self.assertIn("scan_assets", names)
+        docs = json.loads(replies[3]["result"]["content"][0]["text"])
+        self.assertEqual(docs["source"], "llms.txt")
+        self.assertFalse(replies[3]["result"]["isError"])
+        self.assertTrue(replies[4]["result"]["isError"])
+        self.assertIn("must not contain '..'", replies[4]["result"]["content"][0]["text"])
 
 
 if __name__ == "__main__":

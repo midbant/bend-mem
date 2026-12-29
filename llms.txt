@@ -73,6 +73,10 @@ Windows uses `VirtualAlloc`/`VirtualFree`; POSIX uses `mmap`/`munmap`. The handl
 - `build.bat`: native tests and Bend tests/proofs via WSL.
 - `build.bat bench`: benchmark via WSL.
 
+## MCP server
+
+Run from the repository root with `python3 tools/mcp/server.py` (stdio, JSON-RPC 2.0, stdlib only). Tools: `run_tests`, `build_shaders`, `inspect_gpu_limits`, `run_1m_parity`, `read_sdk_docs` (topic `llms`, `readme`, `modules`, `examples`), `scan_assets` (models, textures, audio under a repository folder), `verify_proofs` (`bend PROOF.bend`), `build_app` (targets `app`, `ecs_turn_based`, `particles_bench`). Paths are relative to the repository root; `..`, absolute paths and unlisted targets are rejected. Details: `tools/mcp/README.md`.
+
 ## Game / PoC workflow
 
 - Per-tick scratch: checkpoint an `Arena`, allocate temporary tick data, restore checkpoint to reclaim.
