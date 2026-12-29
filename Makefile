@@ -8,7 +8,7 @@ NATIVE_LIBS ?= -lpthread -lm
 APP_CFLAGS ?= -ffunction-sections -fdata-sections
 APP_LDFLAGS ?= -Wl,--gc-sections -s
 
-.PHONY: all clean test mcp-test ai-chat-test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gfx-fallback gfx-auto-test gpu-compute-100k gpu-compute-1m gpu-1m-test gpu-3d-test shaders particle-codec-test ui-demo ui-demo-vk asset-tests audio-tests headless-isolation
+.PHONY: all clean test mcp-test ai-chat-test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gfx-fallback gfx-auto-test gpu-compute-100k gpu-compute-1m gpu-1m-test gpu-3d-test shaders particle-codec-test bflux-tests ui-demo ui-demo-vk asset-tests audio-tests headless-isolation
 
 all: build/mem_sys.o build/mem_handle.o build/ecs.o
 
@@ -207,7 +207,7 @@ gpu-compute-1m: build/gpu_compute_1m_vk
 example-gfx: build/gfx_ecs_demo
 	./build/gfx_ecs_demo
 
-test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec build/test_camera3d mcp-test ai-chat-test
+test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec build/test_camera3d bflux-tests mcp-test ai-chat-test
 	test "$(shell $(BEND) version)" = "bend 2.0.41"
 	$(BEND) tests/test_math.bend
 	$(BEND) PROOF.bend
@@ -249,6 +249,12 @@ build/test_particle_codec: tests/test_particle_codec.c native/particle_codec.c n
 
 particle-codec-test: build/test_particle_codec
 	./build/test_particle_codec
+
+build/test_bflux: tests/test_bflux.c native/bflux.c native/bflux.h | build
+	$(CC) $(CFLAGS) -I native tests/test_bflux.c native/bflux.c -lm -o $@
+
+bflux-tests: build/test_bflux
+	./build/test_bflux
 
 # Optional asset and audio modules. Vendored single-file libraries live in third_party/
 # and are compiled only by the targets below; core, io and ecs never depend on them.

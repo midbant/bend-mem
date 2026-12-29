@@ -49,6 +49,7 @@ Build the showcase with `make gpu-compute-100k` (requires Bend 2.0.41, GLFW, Vul
 - **Pool:** fixed-size slots, free-stack allocation, generational block handles, double-free protection, and generation retirement.
 - **Typed buffers:** bounds-checked U32, F32, Vec3, and Mat4 component access.
 - **Native memory:** raw allocation, zeroing, reading, writing, and freeing through opaque handles.
+- **BFlux (CPU, `native/bflux.{h,c}`):** spatial hash grid (insert/update/remove, AABB and radius neighbour queries with fixed capacity, `BFLUX_ENOSPC` on overflow), particle collision against sphere, plane, AABB and capsule colliders with world bounds and restitution (`bflux_resolve`, `bflux_resolve_step`), and 3D raycast against sphere, plane and AABB. Headless tests: `make bflux-tests`. No GPU, OpenGL or Vulkan dependency; the GPU part is planned for a later release.
 
 ## ECS Module (v1.1)
 
@@ -126,6 +127,7 @@ The Makefile defaults to `CC=clang`; local Linux builds use Clang. The particle 
 ## Known limitations
 
 - Formal proofs cover only the explicit pure math laws in `src/math_mem.bend`; they do not prove the whole allocator, ECS, C FFI, or OS layer.
+- BFlux is CPU-only in v2.0: the GPU path is not implemented. Raycast does not support capsules, and particle resolution is a single pass without iterative solving for stacked contacts.
 - ECS and native integration behavior is covered by tests and CI, not formal verification.
 - The benchmark measures buffer allocation time and requested payload bytes, not particle simulation throughput or resident physical memory.
 - Asset/audio modules are not wired into CI. Their tests run locally via `make asset-tests` and `make audio-tests`.
