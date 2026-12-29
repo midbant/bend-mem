@@ -9,6 +9,7 @@ and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- UI v2 widgets in `native/ui.{h,c}` and `src/ui.bend`: horizontal layout (`ui_row_begin`/`ui_row_end`/`ui_same_line`, plus `ui_layout_input_f32`/`ui_layout_dropdown` for row placement), editable `ui_input_text`/`ui_input_f32` fields (click to focus, Backspace, Enter to commit, Ctrl+V paste, click-away cancels), and `ui_dropdown` whose open list is drawn in a deferred overlay pass.
 - BFlux CPU module `native/bflux.{h,c}` (no GPU/OpenGL/Vulkan dependency): spatial hash grid with insert/update/remove and AABB/radius neighbour queries, particle collision against sphere, plane, AABB and capsule colliders (`bflux_resolve`, `bflux_resolve_step`), and 3D raycast against sphere, plane and AABB.
 - Headless tests `tests/test_bflux.c` and `make bflux-tests`, covering grid neighbours, collision outcomes, raycast hits/misses/edge cases, and `EINVAL`/`ENOSPC` error paths.
 - BFlux is CPU-only in this release; the GPU path is planned for a later release and raycast does not support capsules yet.

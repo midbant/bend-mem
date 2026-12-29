@@ -4,6 +4,7 @@
  * gfx_init then selects the backend that matches the window.
  */
 #include <errno.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <GLFW/glfw3.h>
@@ -14,6 +15,13 @@
 
 static GLFWwindow *auto_window = NULL;
 static int auto_mouse_down = 0;
+static uint32_t auto_codepoint = 0u;
+
+static void auto_character(GLFWwindow *window, unsigned int codepoint)
+{
+    (void)window;
+    auto_codepoint = codepoint;
+}
 
 int io_glfw_init_auto(uint32_t width, uint32_t height, uint32_t *out_handle)
 {
@@ -51,6 +59,7 @@ int io_glfw_init_auto(uint32_t width, uint32_t height, uint32_t *out_handle)
         glfwTerminate();
         return EIO;
     }
+    glfwSetCharCallback(auto_window, auto_character);
     *out_handle = 1u;
     return 0;
 }
@@ -95,6 +104,23 @@ int io_glfw_ui_get_input(uint32_t handle, IoUiInput *out_input)
         out_input->mouse_released = 1u;
     auto_mouse_down = down;
     out_input->should_close = glfwWindowShouldClose(auto_window) ? 1u : 0u;
+    out_input->text_codepoint = auto_codepoint;
+    auto_codepoint = 0u;
+    if (glfwGetKey(auto_window, GLFW_KEY_BACKSPACE) == GLFW_PRESS)
+        out_input->keys |= IO_UI_KEY_BACKSPACE;
+    if (glfwGetKey(auto_window, GLFW_KEY_ENTER) == GLFW_PRESS ||
+        glfwGetKey(auto_window, GLFW_KEY_KP_ENTER) == GLFW_PRESS)
+        out_input->keys |= IO_UI_KEY_ENTER;
+    if (glfwGetKey(auto_window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS ||
+        glfwGetKey(auto_window, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS)
+        out_input->keys |= 2u;
+    if (glfwGetKey(auto_window, GLFW_KEY_V) == GLFW_PRESS)
+        out_input->keys |= 4u;
+    if ((out_input->keys & 6u) == 6u) {
+        const char *clipboard = glfwGetClipboardString(auto_window);
+        if (clipboard)
+            (void)snprintf(out_input->clipboard, sizeof(out_input->clipboard), "%s", clipboard);
+    }
     return 0;
 }
 

@@ -66,6 +66,8 @@ int io_glfw_ui_get_input(uint32_t h,IoUiInput*out){
  if(glfwGetKey(w->window,GLFW_KEY_LEFT_CONTROL)==GLFW_PRESS||glfwGetKey(w->window,GLFW_KEY_RIGHT_CONTROL)==GLFW_PRESS)out->keys|=2u;
  if(glfwGetKey(w->window,GLFW_KEY_V)==GLFW_PRESS)out->keys|=4u;
  if(glfwGetKey(w->window,GLFW_KEY_C)==GLFW_PRESS)out->keys|=8u;
+ if(glfwGetKey(w->window,GLFW_KEY_BACKSPACE)==GLFW_PRESS)out->keys|=IO_UI_KEY_BACKSPACE;
+ if(glfwGetKey(w->window,GLFW_KEY_ENTER)==GLFW_PRESS||glfwGetKey(w->window,GLFW_KEY_KP_ENTER)==GLFW_PRESS)out->keys|=IO_UI_KEY_ENTER;
  out->scroll_y=w->scroll_y;w->scroll_y=0.0f;out->text_codepoint=w->text_codepoint;w->text_codepoint=0u;
  if((out->keys&6u)==6u){const char*clipboard=glfwGetClipboardString(w->window);if(clipboard)snprintf(out->clipboard,sizeof(out->clipboard),"%s",clipboard);}
  out->should_close=glfwWindowShouldClose(w->window)!=0;return 0;

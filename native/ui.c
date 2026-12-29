@@ -33,7 +33,10 @@ extern char *io_cstr(Env env, Term value, uint64_t *out_length);
 #endif
 
 #define UI_CAPACITY 16u
-#define UI_COMMAND_CAPACITY 4096u
+#define UI_COMMAND_CAPACITY 16384u
+#define UI_OVERLAY_CAPACITY 1024u
+#define UI_INPUT_LENGTH 64u
+#define UI_ITEM_GAP 8.0f
 #define UI_CLIP_CAPACITY 16u
 #define UI_LAYOUT_CAPACITY 16u
 #define UI_LOG_CAPACITY 32u
@@ -49,12 +52,15 @@ extern char *io_cstr(Env env, Term value, uint64_t *out_length);
 #define UI_COLOR_HOVER 0x49617CFFu
 #define UI_COLOR_ACTIVE 0x244E78FFu
 #define UI_COLOR_ACCENT 0x53B7F5FFu
+#define UI_COLOR_LIST 0x1E2630FFu
 
 enum {
     UI_KEY_ESCAPE = 1u << 0,
     UI_KEY_CONTROL = 1u << 1,
     UI_KEY_V = 1u << 2,
-    UI_KEY_C = 1u << 3
+    UI_KEY_C = 1u << 3,
+    UI_KEY_BACKSPACE = IO_UI_KEY_BACKSPACE,
+    UI_KEY_ENTER = IO_UI_KEY_ENTER
 };
 
 typedef struct UiLayout {
@@ -62,6 +68,12 @@ typedef struct UiLayout {
     BendUiRect clip;
     float cursor_y;
     float scroll_y;
+    float row_x;
+    float row_top;
+    float row_height;
+    uint32_t row_items;
+    uint32_t row_open;
+    uint32_t same_line;
 } UiLayout;
 
 typedef struct UiContext {
@@ -83,6 +95,18 @@ typedef struct UiContext {
     uint32_t input_text;
     uint32_t inspected_arena;
     uint32_t inspected_buffer;
+    uint32_t keys_pressed;
+    uint32_t focus_id;
+    uint32_t focus_touched;
+    uint32_t open_id;
+    uint32_t deferred;
+    uint32_t overlay_count;
+    uint32_t edit_length;
+    uint32_t result_length;
+    BendUiRect overlay_block;
+    BendUiRect overlay_block_next;
+    char edit[UI_INPUT_LENGTH];
+    char result[UI_INPUT_LENGTH];
     float width;
     float height;
     float mouse_x;
@@ -166,19 +190,41 @@ static uint32_t ui_widget_id(const char *label, float x, float y)
     return hash;
 }
 
+static int ui_hovered(const UiContext *ui, float x, float y, float width, float height)
+{
+    if (!ui_point_in_rect(ui->mouse_x, ui->mouse_y, (BendUiRect){ x, y, width, height }) ||
+        !ui_point_in_rect(ui->mouse_x, ui->mouse_y, ui_current_clip(ui)))
+        return 0;
+    return !ui_point_in_rect(ui->mouse_x, ui->mouse_y, ui->overlay_block);
+}
+
+static int ui_pressed(const UiContext *ui)
+{
+    return (ui->input.mouse_pressed & 1u) != 0u ||
+           ((ui->input.mouse_buttons & 1u) != 0u &&
+            (ui->previous_buttons & 1u) == 0u);
+}
+
 static int ui_push_command(UiContext *ui, BendUiCommandType type,
                            BendUiRect bounds, float thickness, uint32_t rgba,
                            const char *text)
 {
-    if (ui->command_count >= UI_COMMAND_CAPACITY)
-        return ENOSPC;
     BendUiRect clip = ui_current_clip(ui);
+    if (ui->deferred) {
+        if (ui->overlay_count >= UI_OVERLAY_CAPACITY)
+            return ENOSPC;
+        clip = (BendUiRect){ 0.0f, 0.0f, ui->width, ui->height };
+    } else if (ui->command_count >= UI_COMMAND_CAPACITY) {
+        return ENOSPC;
+    }
     if (type == BEND_UI_FILLED_RECT)
         bounds = ui_intersect(bounds, clip);
     if (type == BEND_UI_FILLED_RECT &&
         (bounds.width <= 0.0f || bounds.height <= 0.0f))
         return 0;
-    BendUiCommand *command = &ui->commands[ui->command_count++];
+    BendUiCommand *command = ui->deferred
+        ? &ui->commands[UI_COMMAND_CAPACITY + ui->overlay_count++]
+        : &ui->commands[ui->command_count++];
     memset(command, 0, sizeof(*command));
     command->type = type;
     command->bounds = bounds;
@@ -226,15 +272,11 @@ static uint32_t ui_clicked(UiContext *ui, const char *label, float x, float y,
                            float width, float height)
 {
     uint32_t id = ui_widget_id(label, x, y);
-    int hovered = ui_point_in_rect(ui->mouse_x, ui->mouse_y,
-                                   (BendUiRect){ x, y, width, height }) &&
-                  ui_point_in_rect(ui->mouse_x, ui->mouse_y, ui_current_clip(ui));
+    int hovered = ui_hovered(ui, x, y, width, height);
     uint32_t clicked = 0u;
     if (hovered)
         ui->hovered_id = id;
-    if (hovered && ((ui->input.mouse_pressed & 1u) != 0u ||
-                    ((ui->input.mouse_buttons & 1u) != 0u &&
-                     (ui->previous_buttons & 1u) == 0u))) {
+    if (hovered && ui_pressed(ui)) {
         ui->active_id = id;
         ui->capture_id = id;
     }
@@ -252,9 +294,7 @@ static uint32_t ui_widget_color(UiContext *ui, const char *label,
                                 float x, float y, float width, float height)
 {
     uint32_t id = ui_widget_id(label, x, y);
-    int hovered = ui_point_in_rect(ui->mouse_x, ui->mouse_y,
-                                   (BendUiRect){ x, y, width, height }) &&
-                  ui_point_in_rect(ui->mouse_x, ui->mouse_y, ui_current_clip(ui));
+    int hovered = ui_hovered(ui, x, y, width, height);
     if (hovered)
         ui->hovered_id = id;
     if (ui->active_id == id)
@@ -379,7 +419,13 @@ static int ui_push_layout(UiContext *ui, float x, float y, float width, float he
     UiLayout *layout = &ui->layouts[ui->layout_count++];
     layout->bounds = bounds;
     layout->clip = ui_intersect(bounds, ui_current_clip(ui));
-    layout->cursor_y = y + 8.0f;
+    layout->cursor_y = y + UI_ITEM_GAP;
+    layout->row_x = x + UI_ITEM_GAP;
+    layout->row_top = layout->cursor_y;
+    layout->row_height = 0.0f;
+    layout->row_items = 0u;
+    layout->row_open = 0u;
+    layout->same_line = 0u;
     if (ui->clip_count >= UI_CLIP_CAPACITY)
         return ENOSPC;
     ui->clips[ui->clip_count++] = layout->clip;
@@ -396,18 +442,45 @@ static int ui_pop_layout(UiContext *ui)
     return 0;
 }
 
-static int ui_layout_place(UiContext *ui, float width, float height,
-                           float *out_x, float *out_y, float *out_width)
+static UiLayout *ui_current_layout(UiContext *ui)
 {
-    if (!out_x || !out_y || !out_width || ui->layout_count == 0u)
+    return ui->layout_count == 0u ? NULL : &ui->layouts[ui->layout_count - 1u];
+}
+
+/*
+ * Items stack vertically unless they continue a row: inside ui_row_begin/ui_row_end
+ * or after ui_same_line. A row's cursor_y advances by its tallest item.
+ */
+static int ui_layout_place(UiContext *ui, float width, float height,
+                           float *out_x, float *out_y, float *out_width,
+                           float *out_anchor_y)
+{
+    UiLayout *layout = ui_current_layout(ui);
+    if (!out_x || !out_y || !out_width || !out_anchor_y || !layout)
         return EINVAL;
-    UiLayout *layout = &ui->layouts[ui->layout_count - 1u];
-    *out_x = layout->bounds.x + 8.0f;
-    *out_y = layout->cursor_y - layout->scroll_y;
-    layout->cursor_y += height + 8.0f;
-    if (width > layout->bounds.width - 16.0f)
-        width = layout->bounds.width - 16.0f;
+    int continue_row = layout->row_items > 0u &&
+                       (layout->row_open || layout->same_line);
+    if (!continue_row) {
+        layout->row_top = layout->cursor_y;
+        layout->row_x = layout->bounds.x + UI_ITEM_GAP;
+        layout->row_height = 0.0f;
+        layout->row_items = 0u;
+    }
+    layout->same_line = 0u;
+    float available = layout->bounds.x + layout->bounds.width - UI_ITEM_GAP - layout->row_x;
+    if (width > available)
+        width = available;
+    if (width < 0.0f)
+        width = 0.0f;
+    *out_x = layout->row_x;
+    *out_y = layout->row_top - layout->scroll_y;
     *out_width = width;
+    *out_anchor_y = layout->row_top;
+    layout->row_x += width + UI_ITEM_GAP;
+    if (height > layout->row_height)
+        layout->row_height = height;
+    ++layout->row_items;
+    layout->cursor_y = layout->row_top + layout->row_height + UI_ITEM_GAP;
     return 0;
 }
 
@@ -424,7 +497,8 @@ static int ui_init_backend(uint32_t window, uint32_t backend_gfx, uint32_t *out_
             ui->generation = 1u;
         uint32_t generation = ui->generation;
         BendMemHandle memory = 0u;
-        size_t bytes = (size_t)UI_COMMAND_CAPACITY * sizeof(BendUiCommand);
+        size_t bytes = (size_t)(UI_COMMAND_CAPACITY + UI_OVERLAY_CAPACITY) *
+                       sizeof(BendUiCommand);
         if (bend_mem_handle_alloc(bytes, &memory) != BEND_MEM_OK)
             return ENOMEM;
         void *commands = NULL;
@@ -492,6 +566,7 @@ int ui_begin(uint32_t handle)
     ui->mouse_x = input.mouse_x;
     ui->mouse_y = input.mouse_y;
     ui->scroll_y = input.scroll_y;
+    ui->keys_pressed = input.keys & ~ui->input_keys;
     ui->input_keys = input.keys;
     ui->input_text = input.text_codepoint;
     ui->should_close = input.should_close;
@@ -499,8 +574,13 @@ int ui_begin(uint32_t handle)
     ui->height = (float)input.height;
     ui->hovered_id = 0u;
     ui->command_count = 0u;
+    ui->overlay_count = 0u;
+    ui->deferred = 0u;
+    ui->focus_touched = 0u;
     ui->clip_count = 0u;
     ui->layout_count = 0u;
+    ui->overlay_block = ui->overlay_block_next;
+    ui->overlay_block_next = (BendUiRect){ 0.0f, 0.0f, 0.0f, 0.0f };
     ui->frame_hash = 2166136261u;
     if (changed)
         ui->needs_redraw = 1u;
@@ -678,14 +758,10 @@ int ui_slider_f32(uint32_t handle, float x, float y, float width, float height,
         return code;
     static const char label[] = "##slider";
     uint32_t id = ui_widget_id(label, x, y);
-    int hovered = ui_point_in_rect(ui->mouse_x, ui->mouse_y,
-                                   (BendUiRect){ x, y, width, height }) &&
-                  ui_point_in_rect(ui->mouse_x, ui->mouse_y, ui_current_clip(ui));
+    int hovered = ui_hovered(ui, x, y, width, height);
     if (hovered)
         ui->hovered_id = id;
-    if (hovered && ((ui->input.mouse_pressed & 1u) != 0u ||
-                    ((ui->input.mouse_buttons & 1u) != 0u &&
-                     (ui->previous_buttons & 1u) == 0u))) {
+    if (hovered && ui_pressed(ui)) {
         ui->active_id = id;
         ui->capture_id = id;
     }
@@ -773,9 +849,376 @@ int ui_layout_button(uint32_t handle, float width, float height, const char *lab
         return code;
     float x = 0.0f;
     float y = 0.0f;
-    code = ui_layout_place(ui, width, height, &x, &y, &width);
+    float anchor_y = 0.0f;
+    code = ui_layout_place(ui, width, height, &x, &y, &width, &anchor_y);
     if (!code)
         code = ui_button(handle, x, y, width, height, label, out_clicked);
+    return code;
+}
+
+static void ui_copy_text(char *dest, size_t capacity, uint32_t *length, const char *source)
+{
+    size_t size = strlen(source);
+    if (size >= capacity)
+        size = capacity - 1u;
+    memcpy(dest, source, size);
+    dest[size] = '\0';
+    *length = (uint32_t)size;
+}
+
+static int ui_input_accepts(uint32_t codepoint, int numeric)
+{
+    if (codepoint < 0x20u || codepoint > 0x7Eu)
+        return 0;
+    return !numeric || strchr("0123456789+-.eE", (int)codepoint) != NULL;
+}
+
+static void ui_input_append(UiContext *ui, uint32_t codepoint, int numeric)
+{
+    if (!ui_input_accepts(codepoint, numeric) ||
+        ui->edit_length + 1u >= UI_INPUT_LENGTH)
+        return;
+    ui->edit[ui->edit_length++] = (char)codepoint;
+    ui->edit[ui->edit_length] = '\0';
+}
+
+typedef struct UiInputState {
+    uint32_t focused;
+    uint32_t committed;
+    uint32_t color;
+} UiInputState;
+
+/* Click focuses a field (seeding the edit buffer from `initial`); click elsewhere cancels. */
+static void ui_input_interact(UiContext *ui, float x, float y, float id_y, float width,
+                              float height, const char *label, const char *initial,
+                              int numeric, UiInputState *state)
+{
+    uint32_t id = ui_widget_id(label, x, id_y);
+    int hovered = ui_hovered(ui, x, y, width, height);
+    int pressed = hovered && ui_pressed(ui);
+    if (hovered)
+        ui->hovered_id = id;
+    if (pressed) {
+        if (ui->focus_id != id) {
+            ui->focus_id = id;
+            ui_copy_text(ui->edit, sizeof(ui->edit), &ui->edit_length, initial);
+        }
+        ui->focus_touched = 1u;
+    }
+    state->committed = 0u;
+    state->focused = ui->focus_id == id;
+    if (state->focused) {
+        if (ui->input.text_codepoint != 0u)
+            ui_input_append(ui, ui->input.text_codepoint, numeric);
+        if ((ui->keys_pressed & UI_KEY_BACKSPACE) != 0u && ui->edit_length > 0u) {
+            ui->edit[--ui->edit_length] = '\0';
+        }
+        if ((ui->keys_pressed & UI_KEY_V) != 0u &&
+            (ui->input.keys & UI_KEY_CONTROL) != 0u) {
+            for (size_t i = 0u; ui->input.clipboard[i] != '\0'; ++i)
+                ui_input_append(ui, (unsigned char)ui->input.clipboard[i], numeric);
+        }
+        if ((ui->keys_pressed & UI_KEY_ENTER) != 0u) {
+            ui_copy_text(ui->result, sizeof(ui->result), &ui->result_length, ui->edit);
+            ui->focus_id = 0u;
+            state->committed = 1u;
+            state->focused = 0u;
+        }
+    }
+    state->color = ui->focus_id == id ? UI_COLOR_ACTIVE :
+                   (hovered ? UI_COLOR_HOVER : UI_COLOR_BUTTON);
+}
+
+static int ui_input_draw(UiContext *ui, float x, float y, float width, float height,
+                         const UiInputState *state, const char *text)
+{
+    size_t length = strlen(text);
+    size_t visible = width > 16.0f ? (size_t)((width - 16.0f) / 16.0f) : 0u;
+    size_t start = length > visible ? length - visible : 0u;
+    int code = ui_add_rect(ui, x, y, width, height, state->color);
+    if (!code)
+        code = ui_add_outline(ui, x, y, width, height, 1.0f,
+                              state->focused ? UI_COLOR_ACCENT : UI_COLOR_BORDER);
+    if (!code)
+        code = ui_emit_text(ui, x + 8.0f, y + (height - 16.0f) * 0.5f,
+                            text + start, UI_COLOR_TEXT);
+    if (!code && state->focused) {
+        float caret = x + 8.0f + (float)(length - start) * 16.0f;
+        float limit = x + width - 10.0f;
+        if (caret > limit)
+            caret = limit;
+        code = ui_add_rect(ui, caret, y + (height - 16.0f) * 0.5f, 2.0f, 16.0f,
+                           UI_COLOR_ACCENT);
+    }
+    return code;
+}
+
+static uint32_t ui_item_count(const char *items)
+{
+    if (items[0] == '\0')
+        return 0u;
+    uint32_t count = 1u;
+    for (const char *p = items; *p != '\0'; ++p) {
+        if (*p == '\n')
+            ++count;
+    }
+    return count;
+}
+
+static void ui_item_copy(const char *items, uint32_t index, char *out, size_t size)
+{
+    const char *start = items;
+    for (uint32_t i = 0u; i < index; ++i) {
+        start = strchr(start, '\n');
+        if (!start) {
+            out[0] = '\0';
+            return;
+        }
+        ++start;
+    }
+    size_t length = strcspn(start, "\n");
+    if (length >= size)
+        length = size - 1u;
+    memcpy(out, start, length);
+    out[length] = '\0';
+}
+
+static void ui_flush_overlay(UiContext *ui)
+{
+    if (ui->overlay_count == 0u)
+        return;
+    memmove(&ui->commands[ui->command_count], &ui->commands[UI_COMMAND_CAPACITY],
+            (size_t)ui->overlay_count * sizeof(BendUiCommand));
+    ui->command_count += ui->overlay_count;
+    ui->overlay_count = 0u;
+}
+
+int ui_row_begin(uint32_t handle)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    UiLayout *layout = ui_current_layout(ui);
+    if (!layout)
+        return EINVAL;
+    layout->row_open = 1u;
+    layout->row_items = 0u;
+    layout->same_line = 0u;
+    return 0;
+}
+
+int ui_row_end(uint32_t handle)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    UiLayout *layout = ui_current_layout(ui);
+    if (!layout)
+        return EINVAL;
+    layout->row_open = 0u;
+    layout->row_items = 0u;
+    layout->same_line = 0u;
+    return 0;
+}
+
+int ui_same_line(uint32_t handle)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    UiLayout *layout = ui_current_layout(ui);
+    if (!layout)
+        return EINVAL;
+    layout->same_line = 1u;
+    return 0;
+}
+
+int ui_input_text(uint32_t handle, float x, float y, float width, float height,
+                  const char *label, const char *value, uint32_t *out_committed)
+{
+    UiContext *ui = NULL;
+    if (!label || !value || !out_committed)
+        return EINVAL;
+    *out_committed = 0u;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    UiInputState state;
+    ui_input_interact(ui, x, y, y, width, height, label, value, 0, &state);
+    *out_committed = state.committed;
+    const char *shown = state.committed ? ui->result :
+                        (state.focused ? ui->edit : value);
+    return ui_input_draw(ui, x, y, width, height, &state, shown);
+}
+
+int ui_input_text_byte(uint32_t handle, uint32_t index, uint32_t *out_byte)
+{
+    UiContext *ui = NULL;
+    if (!out_byte)
+        return EINVAL;
+    *out_byte = 0u;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    if (index < ui->result_length)
+        *out_byte = (unsigned char)ui->result[index];
+    return 0;
+}
+
+static int ui_input_f32_impl(UiContext *ui, float x, float y, float id_y, float width,
+                             float height, const char *label, float value, float *out_value)
+{
+    char text[UI_INPUT_LENGTH];
+    (void)snprintf(text, sizeof(text), "%.6g", (double)value);
+    UiInputState state;
+    ui_input_interact(ui, x, y, id_y, width, height, label, text, 1, &state);
+    if (state.committed) {
+        char *end = NULL;
+        float parsed = strtof(ui->result, &end);
+        if (end != ui->result && *end == '\0' && isfinite(parsed))
+            *out_value = parsed;
+        (void)snprintf(text, sizeof(text), "%.6g", (double)*out_value);
+    }
+    const char *shown = state.focused ? ui->edit : text;
+    return ui_input_draw(ui, x, y, width, height, &state, shown);
+}
+
+int ui_input_f32(uint32_t handle, float x, float y, float width, float height,
+                 const char *label, float value, float *out_value)
+{
+    UiContext *ui = NULL;
+    if (!label || !out_value || !isfinite(value))
+        return EINVAL;
+    *out_value = value;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    return ui_input_f32_impl(ui, x, y, y, width, height, label, value, out_value);
+}
+
+int ui_layout_input_f32(uint32_t handle, float width, float height, const char *label,
+                        float value, float *out_value)
+{
+    UiContext *ui = NULL;
+    if (!label || !out_value || !isfinite(value))
+        return EINVAL;
+    *out_value = value;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    float x = 0.0f;
+    float y = 0.0f;
+    float anchor_y = 0.0f;
+    code = ui_layout_place(ui, width, height, &x, &y, &width, &anchor_y);
+    if (!code)
+        code = ui_input_f32_impl(ui, x, y, anchor_y, width, height, label, value, out_value);
+    return code;
+}
+
+static int ui_dropdown_impl(UiContext *ui, float x, float y, float id_y, float width,
+                            float height, const char *label, const char *items,
+                            uint32_t selected, uint32_t *out_selected)
+{
+    uint32_t id = ui_widget_id(label, x, id_y);
+    uint32_t count = ui_item_count(items);
+    int hovered = ui_hovered(ui, x, y, width, height);
+    int pressed = ui_pressed(ui);
+    int header_pressed = hovered && pressed;
+    if (hovered)
+        ui->hovered_id = id;
+    if (header_pressed)
+        ui->open_id = ui->open_id == id ? 0u : id;
+    *out_selected = selected;
+    int open = ui->open_id == id && count > 0u;
+    if (open && pressed && !header_pressed) {
+        BendUiRect list = { x, y + height, width, (float)count * height };
+        int in_list = ui_point_in_rect(ui->mouse_x, ui->mouse_y, list);
+        for (uint32_t i = 0u; i < count && in_list; ++i) {
+            BendUiRect row = { x, y + height * (float)(i + 1u), width, height };
+            if (ui_point_in_rect(ui->mouse_x, ui->mouse_y, row)) {
+                *out_selected = i;
+                break;
+            }
+        }
+        ui->open_id = 0u;
+        open = 0;
+    }
+
+    char header[sizeof(((BendUiCommand *)0)->text)];
+    char item[sizeof(((BendUiCommand *)0)->text)];
+    if (*out_selected < count) {
+        ui_item_copy(items, *out_selected, item, sizeof(item));
+        (void)snprintf(header, sizeof(header), "%.40s: %.48s", label, item);
+    } else {
+        (void)snprintf(header, sizeof(header), "%.80s", label);
+    }
+    uint32_t color = open ? UI_COLOR_ACTIVE :
+                     (hovered ? UI_COLOR_HOVER : UI_COLOR_BUTTON);
+    int code = ui_add_rect(ui, x, y, width, height, color);
+    if (!code)
+        code = ui_add_outline(ui, x, y, width, height, 1.0f, UI_COLOR_BORDER);
+    if (!code)
+        code = ui_emit_text(ui, x + 10.0f, y + (height - 16.0f) * 0.5f, header, UI_COLOR_TEXT);
+    if (code || !open)
+        return code;
+
+    /* Rendered in the overlay pass so later widgets cannot draw over the list. */
+    float list_y = y + height;
+    float list_height = (float)count * height;
+    ui->overlay_block_next = (BendUiRect){ x, list_y, width, list_height };
+    ui->deferred = 1u;
+    code = ui_add_rect(ui, x, list_y, width, list_height, UI_COLOR_LIST);
+    if (!code)
+        code = ui_add_outline(ui, x, list_y, width, list_height, 1.0f, UI_COLOR_BORDER);
+    for (uint32_t i = 0u; i < count && !code; ++i) {
+        float item_y = list_y + (float)i * height;
+        int item_hovered = ui_point_in_rect(ui->mouse_x, ui->mouse_y,
+                                            (BendUiRect){ x, item_y, width, height });
+        uint32_t item_color = i == *out_selected ? UI_COLOR_ACTIVE :
+                              (item_hovered ? UI_COLOR_HOVER : UI_COLOR_LIST);
+        ui_item_copy(items, i, item, sizeof(item));
+        code = ui_add_rect(ui, x, item_y, width, height, item_color);
+        if (!code)
+            code = ui_emit_text(ui, x + 10.0f, item_y + (height - 16.0f) * 0.5f,
+                                item, UI_COLOR_TEXT);
+    }
+    ui->deferred = 0u;
+    return code;
+}
+
+int ui_dropdown(uint32_t handle, float x, float y, float width, float height,
+                const char *label, const char *items, uint32_t selected,
+                uint32_t *out_selected)
+{
+    UiContext *ui = NULL;
+    if (!label || !items || !out_selected)
+        return EINVAL;
+    *out_selected = selected;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    return ui_dropdown_impl(ui, x, y, y, width, height, label, items, selected, out_selected);
+}
+
+int ui_layout_dropdown(uint32_t handle, float width, float height, const char *label,
+                       const char *items, uint32_t selected, uint32_t *out_selected)
+{
+    UiContext *ui = NULL;
+    if (!label || !items || !out_selected)
+        return EINVAL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    float x = 0.0f;
+    float y = 0.0f;
+    float anchor_y = 0.0f;
+    code = ui_layout_place(ui, width, height, &x, &y, &width, &anchor_y);
+    if (!code)
+        code = ui_dropdown_impl(ui, x, y, anchor_y, width, height, label, items,
+                                selected, out_selected);
     return code;
 }
 
@@ -785,6 +1228,9 @@ int ui_end(uint32_t handle)
     int code = ui_lookup(handle, &ui);
     if (code)
         return code;
+    if (ui->focus_id != 0u && ui->focus_touched == 0u && ui_pressed(ui))
+        ui->focus_id = 0u;
+    (void)ui_flush_overlay(ui);
     if (ui->frame_hash != ui->last_hash)
         ui->needs_redraw = 1u;
     if (ui->needs_redraw) {
@@ -1087,6 +1533,33 @@ int ui_inspector(uint32_t handle, float x, float y)
 #endif
 #ifndef CID____src_ui_hex_u32
 #define CID____src_ui_hex_u32 UINT32_MAX
+#endif
+#ifndef CID____src_ui_row_begin
+#define CID____src_ui_row_begin UINT32_MAX
+#endif
+#ifndef CID____src_ui_row_end
+#define CID____src_ui_row_end UINT32_MAX
+#endif
+#ifndef CID____src_ui_same_line
+#define CID____src_ui_same_line UINT32_MAX
+#endif
+#ifndef CID____src_ui_input_text
+#define CID____src_ui_input_text UINT32_MAX
+#endif
+#ifndef CID____src_ui_input_text_byte
+#define CID____src_ui_input_text_byte UINT32_MAX
+#endif
+#ifndef CID____src_ui_input_f32
+#define CID____src_ui_input_f32 UINT32_MAX
+#endif
+#ifndef CID____src_ui_layout_input_f32
+#define CID____src_ui_layout_input_f32 UINT32_MAX
+#endif
+#ifndef CID____src_ui_dropdown
+#define CID____src_ui_dropdown UINT32_MAX
+#endif
+#ifndef CID____src_ui_layout_dropdown
+#define CID____src_ui_layout_dropdown UINT32_MAX
 #endif
 
 static Term ui_result(Env env, IoWork *work, Term value, int code)
@@ -1491,4 +1964,168 @@ static void __attribute__((constructor)) ui_hex_u32_use(void)
     uint32_t id = CID(hex_u32);
     if (id != UINT32_MAX)
         io_eff(id, ui_hex_u32_run);
+}
+
+Term ui_row_begin_run(Env env, Term *args, IoWork *work)
+{
+    int code = ui_row_begin((uint32_t)args[0]);
+    return ui_result(env, work, term_pak(CID(Unit), 0u), code);
+}
+static void __attribute__((constructor)) ui_row_begin_use(void)
+{
+    uint32_t id = CID(row_begin);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_row_begin_run);
+}
+
+Term ui_row_end_run(Env env, Term *args, IoWork *work)
+{
+    int code = ui_row_end((uint32_t)args[0]);
+    return ui_result(env, work, term_pak(CID(Unit), 0u), code);
+}
+static void __attribute__((constructor)) ui_row_end_use(void)
+{
+    uint32_t id = CID(row_end);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_row_end_run);
+}
+
+Term ui_same_line_run(Env env, Term *args, IoWork *work)
+{
+    int code = ui_same_line((uint32_t)args[0]);
+    return ui_result(env, work, term_pak(CID(Unit), 0u), code);
+}
+static void __attribute__((constructor)) ui_same_line_use(void)
+{
+    uint32_t id = CID(same_line);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_same_line_run);
+}
+
+Term ui_input_text_run(Env env, Term *args, IoWork *work)
+{
+    char *label = ui_term_string(env, args[5]);
+    if (!label)
+        return ui_result(env, work, 0, ENOMEM);
+    char *value = ui_term_string(env, args[6]);
+    if (!value) {
+        free(label);
+        return ui_result(env, work, 0, ENOMEM);
+    }
+    uint32_t committed = 0u;
+    int code = ui_input_text((uint32_t)args[0], ui_term_f32(args[1]),
+                             ui_term_f32(args[2]), ui_term_f32(args[3]),
+                             ui_term_f32(args[4]), label, value, &committed);
+    free(label);
+    free(value);
+    return ui_result(env, work, (Term)committed, code);
+}
+static void __attribute__((constructor)) ui_input_text_use(void)
+{
+    uint32_t id = CID(input_text);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_input_text_run);
+}
+
+Term ui_input_text_byte_run(Env env, Term *args, IoWork *work)
+{
+    uint32_t byte = 0u;
+    int code = ui_input_text_byte((uint32_t)args[0], (uint32_t)args[1], &byte);
+    return ui_result(env, work, (Term)byte, code);
+}
+static void __attribute__((constructor)) ui_input_text_byte_use(void)
+{
+    uint32_t id = CID(input_text_byte);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_input_text_byte_run);
+}
+
+Term ui_input_f32_run(Env env, Term *args, IoWork *work)
+{
+    char *label = ui_term_string(env, args[5]);
+    if (!label)
+        return ui_result(env, work, ui_f32_term(0.0f), ENOMEM);
+    float value = 0.0f;
+    int code = ui_input_f32((uint32_t)args[0], ui_term_f32(args[1]),
+                            ui_term_f32(args[2]), ui_term_f32(args[3]),
+                            ui_term_f32(args[4]), label, ui_term_f32(args[6]),
+                            &value);
+    free(label);
+    return ui_result(env, work, ui_f32_term(value), code);
+}
+static void __attribute__((constructor)) ui_input_f32_use(void)
+{
+    uint32_t id = CID(input_f32);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_input_f32_run);
+}
+
+Term ui_layout_input_f32_run(Env env, Term *args, IoWork *work)
+{
+    char *label = ui_term_string(env, args[3]);
+    if (!label)
+        return ui_result(env, work, ui_f32_term(0.0f), ENOMEM);
+    float value = 0.0f;
+    int code = ui_layout_input_f32((uint32_t)args[0], ui_term_f32(args[1]),
+                                   ui_term_f32(args[2]), label,
+                                   ui_term_f32(args[4]), &value);
+    free(label);
+    return ui_result(env, work, ui_f32_term(value), code);
+}
+static void __attribute__((constructor)) ui_layout_input_f32_use(void)
+{
+    uint32_t id = CID(layout_input_f32);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_layout_input_f32_run);
+}
+
+Term ui_dropdown_run(Env env, Term *args, IoWork *work)
+{
+    char *label = ui_term_string(env, args[5]);
+    if (!label)
+        return ui_result(env, work, 0, ENOMEM);
+    char *items = ui_term_string(env, args[6]);
+    if (!items) {
+        free(label);
+        return ui_result(env, work, 0, ENOMEM);
+    }
+    uint32_t selected = 0u;
+    int code = ui_dropdown((uint32_t)args[0], ui_term_f32(args[1]),
+                           ui_term_f32(args[2]), ui_term_f32(args[3]),
+                           ui_term_f32(args[4]), label, items,
+                           (uint32_t)args[7], &selected);
+    free(label);
+    free(items);
+    return ui_result(env, work, (Term)selected, code);
+}
+static void __attribute__((constructor)) ui_dropdown_use(void)
+{
+    uint32_t id = CID(dropdown);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_dropdown_run);
+}
+
+Term ui_layout_dropdown_run(Env env, Term *args, IoWork *work)
+{
+    char *label = ui_term_string(env, args[3]);
+    if (!label)
+        return ui_result(env, work, 0, ENOMEM);
+    char *items = ui_term_string(env, args[4]);
+    if (!items) {
+        free(label);
+        return ui_result(env, work, 0, ENOMEM);
+    }
+    uint32_t selected = 0u;
+    int code = ui_layout_dropdown((uint32_t)args[0], ui_term_f32(args[1]),
+                                  ui_term_f32(args[2]), label, items,
+                                  (uint32_t)args[5], &selected);
+    free(label);
+    free(items);
+    return ui_result(env, work, (Term)selected, code);
+}
+static void __attribute__((constructor)) ui_layout_dropdown_use(void)
+{
+    uint32_t id = CID(layout_dropdown);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_layout_dropdown_run);
 }

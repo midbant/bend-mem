@@ -3,6 +3,10 @@
 
 #include <stdint.h>
 
+/* Level-triggered bits in IoUiInput.keys; ui.c derives press edges from them. */
+#define IO_UI_KEY_BACKSPACE 16u
+#define IO_UI_KEY_ENTER 32u
+
 typedef struct IoUiInput {
     float mouse_x;
     float mouse_y;

@@ -106,6 +106,52 @@ int gfx_shutdown(uint32_t gfx)
     return gfx == 2u ? 0 : EINVAL;
 }
 
+static float test_f32_frame(uint32_t ui, float value, uint32_t keys, uint32_t codepoint)
+{
+    float out = value;
+    test_input.keys = keys;
+    test_input.text_codepoint = codepoint;
+    assert(ui_begin(ui) == 0);
+    assert(ui_input_f32(ui, 40.0f, 200.0f, 120.0f, 24.0f, "Gravity", value, &out) == 0);
+    assert(ui_end(ui) == 0);
+    test_input.keys = 0u;
+    test_input.text_codepoint = 0u;
+    return out;
+}
+
+static void test_text_frame(uint32_t ui, uint32_t keys, uint32_t codepoint, uint32_t *committed)
+{
+    test_input.keys = keys;
+    test_input.text_codepoint = codepoint;
+    assert(ui_begin(ui) == 0);
+    assert(ui_input_text(ui, 40.0f, 60.0f, 120.0f, 24.0f, "Name", "", committed) == 0);
+    assert(ui_end(ui) == 0);
+    test_input.keys = 0u;
+    test_input.text_codepoint = 0u;
+}
+
+static float test_scroll_frame(uint32_t ui, float value, float scroll, uint32_t keys,
+                               uint32_t codepoint)
+{
+    float out = value;
+    uint32_t clicked = 0u;
+    test_input.scroll_y = scroll;
+    test_input.keys = keys;
+    test_input.text_codepoint = codepoint;
+    assert(ui_begin(ui) == 0);
+    assert(ui_panel_begin(ui, 0.0f, 0.0f, 300.0f, 200.0f, 0x202020FFu) == 0);
+    assert(ui_layout_button(ui, 120.0f, 24.0f, "Top", &clicked) == 0);
+    assert(ui_layout_input_f32(ui, 120.0f, 24.0f, "Scroll", value, &out) == 0);
+    for (int i = 0; i < 6; ++i)
+        assert(ui_layout_button(ui, 120.0f, 40.0f, "Filler", &clicked) == 0);
+    assert(ui_panel_end(ui) == 0);
+    assert(ui_end(ui) == 0);
+    test_input.scroll_y = 0.0f;
+    test_input.keys = 0u;
+    test_input.text_codepoint = 0u;
+    return out;
+}
+
 int main(void)
 {
     uint32_t ui = 0u;
@@ -270,6 +316,122 @@ int main(void)
     memcpy(crc_second, cmd.text, sizeof(crc_second));
     assert(strcmp(crc_first, crc_second) != 0);
     assert(ui_end(external_ui) == 0);
+
+    assert(ui_begin(external_ui) == 0);
+    assert(ui_panel_begin(external_ui, 0.0f, 0.0f, 300.0f, 200.0f, 0x202020FFu) == 0);
+    assert(ui_row_begin(external_ui) == 0);
+    assert(ui_layout_button(external_ui, 60.0f, 20.0f, "R1", &clicked) == 0);
+    assert(ui_layout_button(external_ui, 60.0f, 30.0f, "R2", &clicked) == 0);
+    assert(ui_row_end(external_ui) == 0);
+    assert(ui_layout_button(external_ui, 60.0f, 20.0f, "Below", &clicked) == 0);
+    assert(ui_panel_end(external_ui) == 0);
+    assert(ui_end(external_ui) == 0);
+    assert(ui_command_count(external_ui, &cmd_count) == 0 && cmd_count == 10u);
+    assert(ui_get_command(external_ui, 1u, &cmd) == 0 && cmd.bounds.x == 8.0f && cmd.bounds.y == 8.0f);
+    assert(ui_get_command(external_ui, 4u, &cmd) == 0 && cmd.bounds.x == 76.0f && cmd.bounds.y == 8.0f);
+    assert(ui_get_command(external_ui, 7u, &cmd) == 0 && cmd.bounds.x == 8.0f && cmd.bounds.y == 46.0f);
+
+    /* ui_input_f32: click focuses, Backspace/typing edit, non-numeric is rejected, Enter parses. */
+    test_input.mouse_x = 60.0f;
+    test_input.mouse_y = 210.0f;
+    test_input.mouse_pressed = 1u;
+    test_input.mouse_buttons = 1u;
+    float gravity = test_f32_frame(external_ui, -9.81f, 0u, 0u);
+    test_input.mouse_pressed = 0u;
+    test_input.mouse_buttons = 0u;
+    assert(gravity == -9.81f);
+    for (int i = 0; i < 5; ++i) {
+        (void)test_f32_frame(external_ui, gravity, IO_UI_KEY_BACKSPACE, 0u);
+        (void)test_f32_frame(external_ui, gravity, 0u, 0u);
+    }
+    (void)test_f32_frame(external_ui, gravity, 0u, 'x');
+    (void)test_f32_frame(external_ui, gravity, 0u, '2');
+    (void)test_f32_frame(external_ui, gravity, 0u, '.');
+    (void)test_f32_frame(external_ui, gravity, 0u, '5');
+    gravity = test_f32_frame(external_ui, gravity, IO_UI_KEY_ENTER, 0u);
+    assert(gravity == 2.5f);
+
+    /* Click elsewhere cancels the edit; the field no longer accepts input. */
+    test_input.mouse_pressed = 1u;
+    test_input.mouse_buttons = 1u;
+    (void)test_f32_frame(external_ui, gravity, 0u, 0u);
+    test_input.mouse_pressed = 0u;
+    test_input.mouse_buttons = 0u;
+    (void)test_f32_frame(external_ui, gravity, 0u, '9');
+    test_input.mouse_x = 300.0f;
+    test_input.mouse_y = 10.0f;
+    test_input.mouse_pressed = 1u;
+    test_input.mouse_buttons = 1u;
+    (void)test_f32_frame(external_ui, gravity, 0u, 0u);
+    test_input.mouse_x = 60.0f;
+    test_input.mouse_y = 210.0f;
+    test_input.mouse_pressed = 0u;
+    test_input.mouse_buttons = 0u;
+    (void)test_f32_frame(external_ui, gravity, 0u, '7');
+    gravity = test_f32_frame(external_ui, gravity, IO_UI_KEY_ENTER, 0u);
+    assert(gravity == 2.5f);
+
+    /* Scrolling a panel keeps a focused layout field: its ID is anchored on the unscrolled row. */
+    test_input.mouse_x = 60.0f;
+    test_input.mouse_y = 52.0f;
+    test_input.mouse_pressed = 1u;
+    test_input.mouse_buttons = 1u;
+    float scrolled = test_scroll_frame(external_ui, 1.5f, 0.0f, 0u, 0u);
+    test_input.mouse_pressed = 0u;
+    test_input.mouse_buttons = 0u;
+    assert(scrolled == 1.5f);
+    scrolled = test_scroll_frame(external_ui, scrolled, -1.0f, 0u, '4');
+    scrolled = test_scroll_frame(external_ui, scrolled, 0.0f, IO_UI_KEY_ENTER, 0u);
+    assert(scrolled == 1.54f);
+
+    /* ui_input_text: committed text is readable byte-by-byte through ui_input_text_byte. */
+    uint32_t committed = 0u;
+    uint32_t byte = 0u;
+    test_input.mouse_x = 60.0f;
+    test_input.mouse_y = 70.0f;
+    test_input.mouse_pressed = 1u;
+    test_input.mouse_buttons = 1u;
+    test_text_frame(external_ui, 0u, 0u, &committed);
+    test_input.mouse_pressed = 0u;
+    test_input.mouse_buttons = 0u;
+    test_text_frame(external_ui, 0u, 'h', &committed);
+    test_text_frame(external_ui, 0u, 'i', &committed);
+    test_text_frame(external_ui, IO_UI_KEY_ENTER, 0u, &committed);
+    assert(committed == 1u);
+    assert(ui_input_text_byte(external_ui, 0u, &byte) == 0 && byte == 'h');
+    assert(ui_input_text_byte(external_ui, 1u, &byte) == 0 && byte == 'i');
+    assert(ui_input_text_byte(external_ui, 2u, &byte) == 0 && byte == 0u);
+
+    /* ui_dropdown: the open list is drawn last, and clicks over it do not reach widgets below. */
+    uint32_t selected = 0u;
+    uint32_t after_clicked = 0u;
+    test_input.mouse_x = 60.0f;
+    test_input.mouse_y = 130.0f;
+    test_input.mouse_pressed = 1u;
+    test_input.mouse_buttons = 1u;
+    assert(ui_begin(external_ui) == 0);
+    assert(ui_dropdown(external_ui, 40.0f, 120.0f, 160.0f, 24.0f, "Mode",
+                       "Alpha\nBeta\nGamma", selected, &selected) == 0);
+    assert(ui_button(external_ui, 40.0f, 150.0f, 120.0f, 30.0f, "After", &after_clicked) == 0);
+    assert(ui_end(external_ui) == 0);
+    assert(ui_command_count(external_ui, &cmd_count) == 0);
+    assert(ui_get_command(external_ui, cmd_count - 1u, &cmd) == 0 &&
+           cmd.type == BEND_UI_TEXT && strcmp(cmd.text, "Gamma") == 0);
+    test_input.mouse_pressed = 0u;
+    test_input.mouse_buttons = 0u;
+
+    test_input.mouse_x = 60.0f;
+    test_input.mouse_y = 180.0f;
+    test_input.mouse_pressed = 1u;
+    test_input.mouse_buttons = 1u;
+    assert(ui_begin(external_ui) == 0);
+    assert(ui_dropdown(external_ui, 40.0f, 120.0f, 160.0f, 24.0f, "Mode",
+                       "Alpha\nBeta\nGamma", selected, &selected) == 0);
+    assert(ui_button(external_ui, 40.0f, 150.0f, 120.0f, 30.0f, "After", &after_clicked) == 0);
+    assert(ui_end(external_ui) == 0);
+    assert(selected == 1u && after_clicked == 0u);
+    test_input.mouse_pressed = 0u;
+    test_input.mouse_buttons = 0u;
 
     assert(ui_shutdown(external_ui) == 0);
     return 0;

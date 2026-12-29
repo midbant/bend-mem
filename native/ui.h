@@ -57,6 +57,21 @@ int ui_tab(uint32_t ui, float x, float y, float width, float height, const char 
            uint32_t active, uint32_t *out_clicked);
 int ui_layout_button(uint32_t ui, float width, float height, const char *label,
                      uint32_t *out_clicked);
+int ui_row_begin(uint32_t ui);
+int ui_row_end(uint32_t ui);
+int ui_same_line(uint32_t ui);
+int ui_input_text(uint32_t ui, float x, float y, float width, float height,
+                  const char *label, const char *value, uint32_t *out_committed);
+int ui_input_text_byte(uint32_t ui, uint32_t index, uint32_t *out_byte);
+int ui_input_f32(uint32_t ui, float x, float y, float width, float height,
+                 const char *label, float value, float *out_value);
+int ui_layout_input_f32(uint32_t ui, float width, float height, const char *label,
+                        float value, float *out_value);
+int ui_dropdown(uint32_t ui, float x, float y, float width, float height,
+                const char *label, const char *items, uint32_t selected,
+                uint32_t *out_selected);
+int ui_layout_dropdown(uint32_t ui, float width, float height, const char *label,
+                       const char *items, uint32_t selected, uint32_t *out_selected);
 int ui_end(uint32_t ui);
 int ui_should_close(uint32_t ui, uint32_t *out_closed);
 int ui_needs_redraw(uint32_t ui, uint32_t *out_needs_redraw);
