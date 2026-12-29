@@ -262,7 +262,7 @@ class RepoToolTests(unittest.TestCase):
     def test_verify_proofs_runs_bend_proof_as_argv(self):
         calls = []
         data = bend_tools.verify_proofs(runner=fake_runner(0, "ok", calls=calls))
-        self.assertEqual(calls, [["bend", "PROOF.bend"]])
+        self.assertEqual(calls, [[os.environ.get("BEND") or "bend", "PROOF.bend"]])
         self.assertEqual(data["status"], "passed")
 
     def test_build_app_only_accepts_allowlisted_targets(self):
