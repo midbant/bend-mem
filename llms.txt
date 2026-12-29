@@ -68,10 +68,21 @@ Windows uses `VirtualAlloc`/`VirtualFree`; POSIX uses `mmap`/`munmap`. The handl
 ## Commands
 
 - `make test`: native tests, Bend tests, math proof checker, ECS test (`test_ecs`), and ECS example build/run (`example-ecs`); requires Bend 2.0.41.
+- `make asset-tests`: optional OBJ/glTF/PNG loader tests (pure C; no Bend or GPU).
+- `make audio-tests`: optional audio decode and headless mixer tests (pure C; no sound card).
+- `make headless-isolation`: verifies core/io/ecs test binaries link no asset or audio code.
 - `make bench`: default particle benchmark.
 - `BEND_MEM_BENCH_50M=1 make bench`: include the large case.
 - `build.bat`: native tests and Bend tests/proofs via WSL.
 - `build.bat bench`: benchmark via WSL.
+
+## Optional asset and audio modules
+
+- `native/asset_mesh.c`: glTF 2.0 and OBJ mesh loaders (CPU arrays; `asset_mesh_free`).
+- `native/asset_image.c`: PNG/JPEG decoding to RGBA8 or grey on the CPU (no GPU upload).
+- `native/audio.c`: miniaudio decoding to float32 and a playback engine; headless engines render manually.
+- Vendored libraries: `third_party/cgltf`, `third_party/stb`, `third_party/miniaudio`. Not linked by `make core/io/ecs`.
+- Paths are root-relative; `..`, absolute paths, and backslashes are rejected.
 
 ## MCP server
 
@@ -91,3 +102,4 @@ Run from the repository root with `python3 tools/mcp/server.py` (stdio, JSON-RPC
 - Formal proofs cover only the pure `math_mem` functions and stated laws; they do not prove ECS, C FFI, or operating-system behavior.
 - ECS behavior is checked by `tests/test_ecs.bend`, the `example-ecs` integration run, and CI.
 - Windows requires WSL for Bend 2; Bend itself is run in Linux CI.
+- Asset and audio modules are optional and not covered by CI. Audio playback to a sound device is untested; only decoding and headless rendering are verified.

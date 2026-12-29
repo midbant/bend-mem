@@ -107,16 +107,31 @@ Only one backend is active per process. The Bend demos still import their backen
 - `make gfx-auto-test`: run the UI check on the auto dispatcher (Vulkan when available) and on the fallback. Needs a display (for example `xvfb-run -a make gfx-auto-test`) and an OpenGL driver; the Vulkan case also needs a Vulkan ICD such as lavapipe.
 - `make bench`: run the 100,000- and 1,000,000-particle allocation cases.
 - `BEND_MEM_BENCH_50M=1 make bench`: additionally run the 50,000,000-particle case.
+- `make asset-tests`: optional glTF/OBJ mesh and PNG loader tests (pure C, no Bend, GPU, or display required).
+- `make audio-tests`: optional audio decode and headless mixer tests (pure C, no sound card required).
+- `make headless-isolation`: checks that core, io, and ecs test binaries link no asset or audio code.
 - `build.bat`: run native checks and the Bend suite through WSL.
 - `build.bat bench`: run the particle benchmark through WSL; set `BEND_MEM_BENCH_50M=1` to include 50,000,000 particles.
 
 The Makefile defaults to `CC=clang`; local Linux builds use Clang. The particle layout uses two `BufferVec3` buffers (positions and velocities), for a requested payload of 24 bytes per particle. The benchmark reports the requested payload size and allocation time; it is not a physical-RAM or throughput benchmark.
+
+### Optional asset and audio modules
+
+- `native/asset_mesh.c`: glTF 2.0 (`.gltf`/`.glb`, triangle primitives) and OBJ loaders producing CPU arrays (positions, normals, indices, primitives). Release with `asset_mesh_free`. External glTF buffers must stay inside the glTF file's directory.
+- `native/asset_image.c`: PNG/JPEG/etc. decoding to 8-bit RGBA or grey on the CPU. GPU upload is not included.
+- `native/audio.c`: miniaudio-backed decoding to float32 and a fire-and-forget playback engine. Headless engines render through `audio_engine_render`.
+- Vendored single-file libraries are in `third_party/` (cgltf, stb_image, miniaudio), each pinned to a commit in its `*_impl.c` header. None of them is linked by `make core`, `make io`, or `make ecs`.
+- Paths are relative to a root directory; `..`, absolute paths, and backslashes are rejected. Errors use `EINVAL` (bad path or malformed data), `ENOENT`, `ENOSPC` (size or capacity limit), `ENOMEM`, or `EIO`.
 
 ## Known limitations
 
 - Formal proofs cover only the explicit pure math laws in `src/math_mem.bend`; they do not prove the whole allocator, ECS, C FFI, or OS layer.
 - ECS and native integration behavior is covered by tests and CI, not formal verification.
 - The benchmark measures buffer allocation time and requested payload bytes, not particle simulation throughput or resident physical memory.
+- Asset/audio modules are not wired into CI. Their tests run locally via `make asset-tests` and `make audio-tests`.
+- Audio playback to a sound device is not verified in CI or in the development sandbox (no audio hardware). Only decoding and headless rendering are tested.
+- The OBJ loader does not deduplicate vertices and ignores materials (`usemtl`/`mtllib`); glTF materials are reported only as an index.
+- Vendored cgltf reads some buffer fields without alignment. UBSan flags this (`-fsanitize=alignment`); it is upstream behavior and is not suppressed in the build.
 - Thread safety and multi-size pools are outside the current scope.
 - The 3D points path is checked headlessly on lavapipe with the validation layer (no errors or warnings). It has no pixel-level depth test, and no FPS or VRAM measurements yet.
 - `examples/gpu_compute_1m` (Bend side) was not built in this change because the Bend 2.0.41 compiler was not available; its C side is covered by `make gpu-3d-test`.

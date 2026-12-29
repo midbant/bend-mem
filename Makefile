@@ -8,7 +8,7 @@ NATIVE_LIBS ?= -lpthread -lm
 APP_CFLAGS ?= -ffunction-sections -fdata-sections
 APP_LDFLAGS ?= -Wl,--gc-sections -s
 
-.PHONY: all clean test mcp-test ai-chat-test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gfx-fallback gfx-auto-test gpu-compute-100k gpu-compute-1m gpu-1m-test gpu-3d-test shaders particle-codec-test ui-demo ui-demo-vk
+.PHONY: all clean test mcp-test ai-chat-test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gfx-fallback gfx-auto-test gpu-compute-100k gpu-compute-1m gpu-1m-test gpu-3d-test shaders particle-codec-test ui-demo ui-demo-vk asset-tests audio-tests headless-isolation
 
 all: build/mem_sys.o build/mem_handle.o build/ecs.o
 
@@ -249,6 +249,35 @@ build/test_particle_codec: tests/test_particle_codec.c native/particle_codec.c n
 
 particle-codec-test: build/test_particle_codec
 	./build/test_particle_codec
+
+# Optional asset and audio modules. Vendored single-file libraries live in third_party/
+# and are compiled only by the targets below; core, io and ecs never depend on them.
+build/cgltf_impl.o: third_party/cgltf/cgltf_impl.c third_party/cgltf/cgltf.h | build
+	$(CC) $(CFLAGS) -I third_party/cgltf -c $< -o $@
+
+build/stb_image_impl.o: third_party/stb/stb_image_impl.c third_party/stb/stb_image.h | build
+	$(CC) $(CFLAGS) -I third_party/stb -c $< -o $@
+
+build/miniaudio_impl.o: third_party/miniaudio/miniaudio_impl.c third_party/miniaudio/miniaudio.h | build
+	$(CC) $(CFLAGS) -I third_party/miniaudio -c $< -o $@
+
+build/test_asset_loaders: tests/test_asset_loaders.c native/asset_io.c native/asset_io.h native/asset_mesh.c native/asset_mesh.h native/asset_image.c native/asset_image.h build/cgltf_impl.o build/stb_image_impl.o | build
+	$(CC) $(CFLAGS) -I native -I third_party/cgltf -I third_party/stb tests/test_asset_loaders.c native/asset_io.c native/asset_mesh.c native/asset_image.c build/cgltf_impl.o build/stb_image_impl.o -lm -o $@
+
+asset-tests: build/test_asset_loaders
+	./build/test_asset_loaders
+
+build/test_audio: tests/test_audio.c native/audio.c native/audio.h native/asset_io.c native/asset_io.h build/miniaudio_impl.o | build
+	$(CC) $(CFLAGS) -I native -I third_party/miniaudio tests/test_audio.c native/audio.c native/asset_io.c build/miniaudio_impl.o -lpthread -ldl -lm -o $@
+
+audio-tests: build/test_audio
+	./build/test_audio
+
+# Fails if any headless target links asset or audio symbols.
+headless-isolation: core io ecs build/test_io_headless
+	@for b in build/test_core_api build/test_io_ring build/test_ecs build/test_io_headless build/test_io_bin_native; do \
+	  if nm $$b | grep -Eq ' (ma_|cgltf_|stbi_|asset_|audio_)'; then echo "FAIL: $$b links asset/audio code"; exit 1; fi; \
+	done; echo "headless targets link no miniaudio/cgltf/stb/asset code"
 
 mcp-test:
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s tools/mcp -p "test_*.py"

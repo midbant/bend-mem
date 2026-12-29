@@ -24,6 +24,10 @@ and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- Optional asset loaders (not linked by `core`/`io`/`ecs`): glTF 2.0 and OBJ meshes in `native/asset_mesh.c`, PNG/JPEG to RGBA8 or grey in `native/asset_image.c`, with root-relative path checks, size limits (`ENOSPC`), and tests in `tests/test_asset_loaders.c` (`make asset-tests`).
+- Optional audio module `native/audio.c` (decode to float32, fire-and-forget playback, headless engine rendering) with tests in `tests/test_audio.c` (`make audio-tests`). Device playback is not verified in CI.
+- Vendored single-file libraries under `third_party/`: cgltf, stb_image, and miniaudio, pinned to upstream commits recorded in each `*_impl.c` header.
+- `make headless-isolation` verifies that the core, io, and ecs test binaries link no asset or audio symbols.
 - Console AI chat over the MCP server in `tools/ai_chat/` (stdlib only): stdio JSON-RPC client, message contract, deterministic command router, and REPL/one-shot CLI (`make ai-chat-test`).
 - Baseline project license, changelog, and `llms.txt` documentation.
 - Graphics backend selection (`native/gfx_select.c`): Vulkan when the window was created for Vulkan and the probe passes, otherwise the OpenGL fallback. Select with `--gfx=auto|vk|fallback` or `BEND_GFX`.
