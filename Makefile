@@ -8,7 +8,7 @@ NATIVE_LIBS ?= -lpthread -lm
 APP_CFLAGS ?= -ffunction-sections -fdata-sections
 APP_LDFLAGS ?= -Wl,--gc-sections -s
 
-.PHONY: all clean test mcp-test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k gpu-compute-1m gpu-1m-test shaders particle-codec-test ui-demo ui-demo-vk
+.PHONY: all clean test mcp-test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k gpu-compute-1m gpu-1m-test gpu-3d-test shaders particle-codec-test ui-demo ui-demo-vk
 
 all: build/mem_sys.o build/mem_handle.o build/ecs.o
 
@@ -155,7 +155,16 @@ build/gpu_1m_init.comp.spv: $(GPU1M_SHADER) | build
 build/gpu_1m_step.comp.spv: $(GPU1M_SHADER) | build
 	$(GLSLANG) -V --target-env vulkan1.0 -DPARTICLE_PASS_STEP=1 $< -o $@
 
-shaders: build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv build/gpu_compute_100k.comp.spv build/gpu_compute_100k.vert.spv build/gpu_compute_100k.frag.spv build/gfx_ecs_vk.vert.spv build/gfx_ecs_vk.frag.spv
+shaders: build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv build/gpu_compute_100k.comp.spv build/gpu_compute_100k.vert.spv build/gpu_compute_100k.frag.spv build/gfx_ecs_vk.vert.spv build/gfx_ecs_vk.frag.spv build/gpu_1m_points.vert.spv build/gpu_1m_points.frag.spv
+
+build/gpu_1m_points.vert.spv: examples/gpu_compute_1m/points_1m.vert | build
+	$(GLSLANG) -V --target-env vulkan1.0 $< -o $@
+
+build/gpu_1m_points.frag.spv: examples/gpu_compute_1m/points_1m.frag | build
+	$(GLSLANG) -V --target-env vulkan1.0 $< -o $@
+
+build/test_camera3d: tests/test_camera3d.c native/camera3d.c native/camera3d.h | build
+	$(CC) $(CFLAGS) -I native tests/test_camera3d.c native/camera3d.c -lm -o $@
 
 build/test_gpu_compute_1m: tests/test_gpu_compute_1m.c native/particle_codec.c native/particle_codec.h native/gpu_limits.h | build
 	$(CC) $(CFLAGS) -I native tests/test_gpu_compute_1m.c native/particle_codec.c -lvulkan -lm -o $@
@@ -163,9 +172,16 @@ build/test_gpu_compute_1m: tests/test_gpu_compute_1m.c native/particle_codec.c n
 gpu-1m-test: build/test_gpu_compute_1m build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv
 	./build/test_gpu_compute_1m build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv 4
 
-build/gpu_compute_1m_vk: examples/gpu_compute_1m/main.bend src/particles.bend build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv build/gpu_compute_100k.vert.spv build/gpu_compute_100k.frag.spv src/gfx_vk.bend src/buffer.bend src/buffer.c src/arena.bend src/arena.c src/io.bend src/io_ring.bend native/io_ring.c native/gfx_vk.c native/gpu_limits.h native/gfx.h native/buffer_bridge.h native/io_glfw.c native/io_bus.c native/mem_handle.c native/mem_sys.c | build
+# Headless 3D points check: needs a display (run under xvfb-run) and a Vulkan ICD such as lavapipe.
+build/test_gfx_3d_vk: tests/test_gfx_3d_vk.c native/gfx_vk.c native/gfx.h native/camera3d.c native/camera3d.h native/gpu_limits.h native/io_glfw_bridge.h native/buffer_bridge.h native/particle_codec.h | build
+	$(CC) $(CFLAGS) -I native tests/test_gfx_3d_vk.c native/gfx_vk.c native/camera3d.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
+
+gpu-3d-test: build/test_gfx_3d_vk build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv build/gpu_1m_points.vert.spv build/gpu_1m_points.frag.spv build/gpu_compute_100k.vert.spv build/gpu_compute_100k.frag.spv
+	./build/test_gfx_3d_vk build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv build/gpu_1m_points.vert.spv build/gpu_1m_points.frag.spv 3 build/gpu_compute_100k.vert.spv build/gpu_compute_100k.frag.spv
+
+build/gpu_compute_1m_vk: examples/gpu_compute_1m/main.bend src/particles.bend build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv build/gpu_1m_points.vert.spv build/gpu_1m_points.frag.spv src/gfx_vk.bend src/buffer.bend src/buffer.c src/arena.bend src/arena.c src/io.bend src/io_ring.bend native/io_ring.c native/gfx_vk.c native/camera3d.c native/camera3d.h native/gpu_limits.h native/gfx.h native/buffer_bridge.h native/io_glfw.c native/io_bus.c native/mem_handle.c native/mem_sys.c | build
 	$(BEND) examples/gpu_compute_1m/main.bend -o build/gpu_compute_1m.c
-	$(CC) $(BEND_CFLAGS) -I native build/gpu_compute_1m.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
+	$(CC) $(BEND_CFLAGS) -I native build/gpu_compute_1m.c native/camera3d.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
 
 gpu-compute-1m: build/gpu_compute_1m_vk
 
@@ -173,7 +189,7 @@ gpu-compute-1m: build/gpu_compute_1m_vk
 example-gfx: build/gfx_ecs_demo
 	./build/gfx_ecs_demo
 
-test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec mcp-test
+test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec build/test_camera3d mcp-test
 	test "$(shell $(BEND) version)" = "bend 2.0.41"
 	$(BEND) tests/test_math.bend
 	$(BEND) PROOF.bend
@@ -191,6 +207,7 @@ test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_
 	./build/test_buffer
 	./build/test_ecs
 	./build/test_particle_codec
+	./build/test_camera3d
 	$(MAKE) example-ecs
 
 build/app: examples/ecs_turn_based.bend src/ecs.bend src/ecs.c src/buffer.bend src/buffer.c src/arena.bend src/arena.c native/mem_handle.c native/mem_sys.c | build
