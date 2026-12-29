@@ -24,6 +24,7 @@ and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- Console AI chat over the MCP server in `tools/ai_chat/` (stdlib only): stdio JSON-RPC client, message contract, deterministic command router, and REPL/one-shot CLI (`make ai-chat-test`).
 - Baseline project license, changelog, and `llms.txt` documentation.
 - Graphics backend selection (`native/gfx_select.c`): Vulkan when the window was created for Vulkan and the probe passes, otherwise the OpenGL fallback. Select with `--gfx=auto|vk|fallback` or `BEND_GFX`.
 - Light Vulkan probe before window creation (`gfx_vulkan_probe`, `native/io_glfw_auto.c`): no logical device, swapchain, or buffers are created before the choice.
