@@ -102,8 +102,8 @@ io-glfw: build/io_glfw.o build/io_bus.o
 # gfx-fallback is a Vulkan-free binary (BEND_GFX_NO_VULKAN); gfx-auto-test links both backends.
 GFX_UI_SRC = tests/test_gfx_auto.c native/gfx_select.c native/io_glfw_auto.c native/bend_io_stubs.c native/ui.c native/ui.h native/gfx.h native/gfx_font8x8.h native/mem_handle.c native/mem_sys.c
 
-build/test_gfx_auto: $(GFX_UI_SRC) native/gfx_backend_vk.c native/gfx_backend_gl.c native/gfx_backend_rename.h native/gfx_vk.c native/gfx_gl.c native/gfx_select.h | build
-	$(CC) $(CFLAGS) -I native tests/test_gfx_auto.c native/gfx_select.c native/io_glfw_auto.c native/gfx_backend_vk.c native/gfx_backend_gl.c native/bend_io_stubs.c native/ui.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -lGL -ldl -lpthread -lm -o $@
+build/test_gfx_auto: $(GFX_UI_SRC) native/gfx_backend_vk.c native/gfx_backend_gl.c native/gfx_backend_rename.h native/gfx_vk.c native/gfx_gl.c native/gfx_select.h native/camera3d.c native/camera3d.h | build
+	$(CC) $(CFLAGS) -I native tests/test_gfx_auto.c native/gfx_select.c native/io_glfw_auto.c native/gfx_backend_vk.c native/gfx_backend_gl.c native/bend_io_stubs.c native/ui.c native/camera3d.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -lGL -ldl -lpthread -lm -o $@
 
 build/test_gfx_fallback: $(GFX_UI_SRC) native/gfx_backend_gl.c native/gfx_backend_rename.h native/gfx_gl.c native/gfx_select.h | build
 	$(CC) $(CFLAGS) -DBEND_GFX_NO_VULKAN -I native tests/test_gfx_auto.c native/gfx_select.c native/io_glfw_auto.c native/gfx_backend_gl.c native/bend_io_stubs.c native/ui.c native/mem_handle.c native/mem_sys.c -lglfw -lGL -ldl -lpthread -lm -o $@
@@ -126,9 +126,9 @@ build/ui_demo: examples/ui_demo.bend src/ui.bend native/ui.c native/ui.h native/
 ui-demo: build/ui_demo
 	./build/ui_demo
 
-build/ui_demo_vk: examples/ui_demo_vk.bend examples/ui_demo.bend src/ui.bend native/ui.c native/ui.h native/ui_io_bridge.h native/gfx_font8x8.h src/io.bend src/gfx_vk.bend native/gfx_vk.c native/gfx.h native/io_glfw.c native/io_glfw_bridge.h native/io_bus.c native/io_bus.h src/arena.bend src/arena.c src/buffer.bend src/buffer.c native/mem_handle.c native/mem_sys.c | build
+build/ui_demo_vk: examples/ui_demo_vk.bend examples/ui_demo.bend src/ui.bend native/ui.c native/ui.h native/ui_io_bridge.h native/gfx_font8x8.h src/io.bend src/gfx_vk.bend native/gfx_vk.c native/camera3d.c native/camera3d.h native/gfx.h native/io_glfw.c native/io_glfw_bridge.h native/io_bus.c native/io_bus.h src/arena.bend src/arena.c src/buffer.bend src/buffer.c native/mem_handle.c native/mem_sys.c | build
 	$(BEND) examples/ui_demo_vk.bend -o build/ui_demo_vk.c
-	$(CC) $(BEND_CFLAGS) -I native build/ui_demo_vk.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
+	$(CC) $(BEND_CFLAGS) -I native build/ui_demo_vk.c native/camera3d.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
 
 ui-demo-vk: build/ui_demo_vk
 	./build/ui_demo_vk
