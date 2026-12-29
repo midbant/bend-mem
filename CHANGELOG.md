@@ -19,6 +19,10 @@ and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- Optional asset loaders (not linked by `core`/`io`/`ecs`): glTF 2.0 and OBJ meshes in `native/asset_mesh.c`, PNG/JPEG to RGBA8 or grey in `native/asset_image.c`, with root-relative path checks, size limits (`ENOSPC`), and tests in `tests/test_asset_loaders.c` (`make asset-tests`).
+- Optional audio module `native/audio.c` (decode to float32, fire-and-forget playback, headless engine rendering) with tests in `tests/test_audio.c` (`make audio-tests`). Device playback is not verified in CI.
+- Vendored single-file libraries under `third_party/`: cgltf, stb_image, and miniaudio, pinned to upstream commits recorded in each `*_impl.c` header.
+- `make headless-isolation` verifies that the core, io, and ecs test binaries link no asset or audio symbols.
 - Baseline project license, changelog, and `llms.txt` documentation.
 - 1M-particle uvec2 layout (8 bytes per particle, 64-bit word): C11 codec and CPU reference in `native/particle_codec.c`, with unit tests in `tests/test_particle_codec.c`.
 - GLSL compute passes for 1M particles in `examples/gpu_compute_1m/particles_1m.comp` (`PARTICLE_PASS_INIT` / `PARTICLE_PASS_STEP`), workgroup size 256.
