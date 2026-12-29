@@ -25,6 +25,10 @@ and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.
 ### Added
 
 - Baseline project license, changelog, and `llms.txt` documentation.
+- Graphics backend selection (`native/gfx_select.c`): Vulkan when the window was created for Vulkan and the probe passes, otherwise the OpenGL fallback. Select with `--gfx=auto|vk|fallback` or `BEND_GFX`.
+- Light Vulkan probe before window creation (`gfx_vulkan_probe`, `native/io_glfw_auto.c`): no logical device, swapchain, or buffers are created before the choice.
+- OpenGL fallback backend build (`make gfx-fallback`, `BEND_GFX_NO_VULKAN`): no Vulkan symbols or libvulkan link.
+- UI check on the dispatcher (`tests/test_gfx_auto.c`, `make gfx-auto-test`): panel, text, button, slider, and progress bar on both backends.
 - 1M-particle uvec2 layout (8 bytes per particle, 64-bit word): C11 codec and CPU reference in `native/particle_codec.c`, with unit tests in `tests/test_particle_codec.c`.
 - GLSL compute passes for 1M particles in `examples/gpu_compute_1m/particles_1m.comp` (`PARTICLE_PASS_INIT` / `PARTICLE_PASS_STEP`), workgroup size 256.
 - Headless Vulkan parity test `tests/test_gpu_compute_1m.c` (`make gpu-1m-test`), comparing the GPU result with the CPU reference over 1M particles.
