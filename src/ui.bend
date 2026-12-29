@@ -104,3 +104,15 @@ def dropdown(ui: U32, x: F32, y: F32, width: F32, height: F32, label: String, it
 
 def layout_dropdown(ui: U32, width: F32, height: F32, label: String, items: String, selected: U32) -> IO(Result<&1, &1, U32 & String, U32>):
   import "../native/ui.c"
+
+def layout_text(ui: U32, width: F32, height: F32, value: String, rgba: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
+
+def layout_tab(ui: U32, width: F32, height: F32, label: String, active: U32) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/ui.c"
+
+def layout_input_text(ui: U32, width: F32, height: F32, label: String, value: String) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/ui.c"
+
+def input_text_draft_byte(ui: U32, index: U32) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/ui.c"

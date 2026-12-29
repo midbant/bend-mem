@@ -363,10 +363,11 @@ int main(void)
     test_input.mouse_pressed = 1u;
     test_input.mouse_buttons = 1u;
     (void)test_f32_frame(external_ui, gravity, 0u, 0u);
-    test_input.mouse_x = 60.0f;
-    test_input.mouse_y = 210.0f;
     test_input.mouse_pressed = 0u;
     test_input.mouse_buttons = 0u;
+    (void)test_f32_frame(external_ui, gravity, 0u, 0u);
+    test_input.mouse_x = 60.0f;
+    test_input.mouse_y = 210.0f;
     (void)test_f32_frame(external_ui, gravity, 0u, '7');
     gravity = test_f32_frame(external_ui, gravity, IO_UI_KEY_ENTER, 0u);
     assert(gravity == 2.5f);
@@ -380,6 +381,7 @@ int main(void)
     test_input.mouse_pressed = 0u;
     test_input.mouse_buttons = 0u;
     assert(scrolled == 1.5f);
+    scrolled = test_scroll_frame(external_ui, scrolled, 0.0f, 0u, 0u);
     scrolled = test_scroll_frame(external_ui, scrolled, -1.0f, 0u, '4');
     scrolled = test_scroll_frame(external_ui, scrolled, 0.0f, IO_UI_KEY_ENTER, 0u);
     assert(scrolled == 1.54f);
@@ -396,11 +398,18 @@ int main(void)
     test_input.mouse_buttons = 0u;
     test_text_frame(external_ui, 0u, 'h', &committed);
     test_text_frame(external_ui, 0u, 'i', &committed);
+    assert(ui_begin(external_ui) == 0);
+    assert(ui_input_text_draft_byte(external_ui, 0u, &byte) == 0 && byte == 'h');
+    assert(ui_input_text_draft_byte(external_ui, 1u, &byte) == 0 && byte == 'i');
+    assert(ui_end(external_ui) == 0);
     test_text_frame(external_ui, IO_UI_KEY_ENTER, 0u, &committed);
     assert(committed == 1u);
     assert(ui_input_text_byte(external_ui, 0u, &byte) == 0 && byte == 'h');
     assert(ui_input_text_byte(external_ui, 1u, &byte) == 0 && byte == 'i');
     assert(ui_input_text_byte(external_ui, 2u, &byte) == 0 && byte == 0u);
+    assert(ui_begin(external_ui) == 0);
+    assert(ui_input_text_draft_byte(external_ui, 0u, &byte) == 0 && byte == 0u);
+    assert(ui_end(external_ui) == 0);
 
     /* ui_dropdown: the open list is drawn last, and clicks over it do not reach widgets below. */
     uint32_t selected = 0u;

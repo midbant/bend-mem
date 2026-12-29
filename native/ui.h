@@ -72,6 +72,12 @@ int ui_dropdown(uint32_t ui, float x, float y, float width, float height,
                 uint32_t *out_selected);
 int ui_layout_dropdown(uint32_t ui, float width, float height, const char *label,
                        const char *items, uint32_t selected, uint32_t *out_selected);
+int ui_layout_text(uint32_t ui, float width, float height, const char *value, uint32_t rgba);
+int ui_layout_tab(uint32_t ui, float width, float height, const char *label, uint32_t active,
+                  uint32_t *out_clicked);
+int ui_layout_input_text(uint32_t ui, float width, float height, const char *label,
+                         const char *value, uint32_t *out_committed);
+int ui_input_text_draft_byte(uint32_t ui, uint32_t index, uint32_t *out_byte);
 int ui_end(uint32_t ui);
 int ui_should_close(uint32_t ui, uint32_t *out_closed);
 int ui_needs_redraw(uint32_t ui, uint32_t *out_needs_redraw);

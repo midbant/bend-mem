@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define GFX_OVERLAY_MAX_RECTS 4096u
+#define GFX_OVERLAY_MAX_RECTS 16384u
 
 typedef struct GfxOverlayRect {
     float x;

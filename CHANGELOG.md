@@ -9,13 +9,15 @@ and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.
 
 ### Added
 
-- UI v2 widgets in `native/ui.{h,c}` and `src/ui.bend`: horizontal layout (`ui_row_begin`/`ui_row_end`/`ui_same_line`, plus `ui_layout_input_f32`/`ui_layout_dropdown` for row placement), editable `ui_input_text`/`ui_input_f32` fields (click to focus, Backspace, Enter to commit, Ctrl+V paste, click-away cancels), and `ui_dropdown` whose open list is drawn in a deferred overlay pass.
+- UI v2 widgets in `native/ui.{h,c}` and `src/ui.bend`: horizontal layout (`ui_row_begin`/`ui_row_end`/`ui_same_line`, plus row-placed `ui_layout_input_f32`/`ui_layout_dropdown`/`ui_layout_text`/`ui_layout_tab`/`ui_layout_input_text`), editable `ui_input_text`/`ui_input_f32` fields (click to focus, Backspace, Enter to commit, Ctrl+V paste, clicking away after release cancels; `ui_input_text_draft_byte` reads the live draft), and `ui_dropdown` whose open list is drawn in a deferred overlay pass.
 - BFlux CPU module `native/bflux.{h,c}` (no GPU/OpenGL/Vulkan dependency): spatial hash grid with insert/update/remove and AABB/radius neighbour queries, particle collision against sphere, plane, AABB and capsule colliders (`bflux_resolve`, `bflux_resolve_step`), and 3D raycast against sphere, plane and AABB.
 - Headless tests `tests/test_bflux.c` and `make bflux-tests`, covering grid neighbours, collision outcomes, raycast hits/misses/edge cases, and `EINVAL`/`ENOSPC` error paths.
 - BFlux is CPU-only in this release; the GPU path is planned for a later release and raycast does not support capsules yet.
 
 ### Changed
 
+- `examples/ui_demo.bend` is now the 4-zone dark graphite editor layout (top bar, project tree and compute pipeline sidebars, viewport with live overlay, bottom tab panel, and an Inspector / Diagnostics / AI Chat right sidebar), built on the row layout, editable inputs, and dropdown widgets.
+- `GFX_OVERLAY_MAX_RECTS` in `native/gfx_font8x8.h` raised from 4096 to 16384 so the full editor layout fits in one frame; text beyond the cap was previously dropped silently.
 - Prepare the 2.0 public name migration from bend-mem to bend-SDK without
   changing the GitHub repository slug or existing native C identifiers.
 - v2.0 scope is up to 1,000,000 particles (8-byte `uvec2`). 100M–200M particles,
