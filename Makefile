@@ -7,7 +7,7 @@ NATIVE_LIBS ?= -lpthread -lm
 APP_CFLAGS ?= -ffunction-sections -fdata-sections
 APP_LDFLAGS ?= -Wl,--gc-sections -s
 
-.PHONY: all clean test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k ui-demo ui-demo-vk
+.PHONY: all clean test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k gpu-compute-1m gpu-1m-test shaders particle-codec-test ui-demo ui-demo-vk
 
 all: build/mem_sys.o build/mem_handle.o build/ecs.o
 
@@ -146,11 +146,33 @@ build/gpu_compute_100k_vk: examples/gpu_compute_100k/main.bend examples/gpu_comp
 
 gpu-compute-100k: build/gpu_compute_100k_vk
 
+GPU1M_SHADER = examples/gpu_compute_1m/particles_1m.comp
+
+build/gpu_1m_init.comp.spv: $(GPU1M_SHADER) | build
+	$(GLSLANG) -V --target-env vulkan1.0 -DPARTICLE_PASS_INIT=1 $< -o $@
+
+build/gpu_1m_step.comp.spv: $(GPU1M_SHADER) | build
+	$(GLSLANG) -V --target-env vulkan1.0 -DPARTICLE_PASS_STEP=1 $< -o $@
+
+shaders: build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv build/gpu_compute_100k.comp.spv build/gpu_compute_100k.vert.spv build/gpu_compute_100k.frag.spv build/gfx_ecs_vk.vert.spv build/gfx_ecs_vk.frag.spv
+
+build/test_gpu_compute_1m: tests/test_gpu_compute_1m.c native/particle_codec.c native/particle_codec.h native/gpu_limits.h | build
+	$(CC) $(CFLAGS) -I native tests/test_gpu_compute_1m.c native/particle_codec.c -lvulkan -lm -o $@
+
+gpu-1m-test: build/test_gpu_compute_1m build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv
+	./build/test_gpu_compute_1m build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv 4
+
+build/gpu_compute_1m_vk: examples/gpu_compute_1m/main.bend src/particles.bend build/gpu_1m_init.comp.spv build/gpu_1m_step.comp.spv build/gpu_compute_100k.vert.spv build/gpu_compute_100k.frag.spv src/gfx_vk.bend src/buffer.bend src/buffer.c src/arena.bend src/arena.c src/io.bend src/io_ring.bend native/io_ring.c native/gfx_vk.c native/gpu_limits.h native/gfx.h native/buffer_bridge.h native/io_glfw.c native/io_bus.c native/mem_handle.c native/mem_sys.c | build
+	$(BEND) examples/gpu_compute_1m/main.bend -o build/gpu_compute_1m.c
+	$(CC) $(BEND_CFLAGS) -I native build/gpu_compute_1m.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
+
+gpu-compute-1m: build/gpu_compute_1m_vk
+
 
 example-gfx: build/gfx_ecs_demo
 	./build/gfx_ecs_demo
 
-test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs
+test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec
 	test "$(shell $(BEND) version)" = "bend 2.0.41"
 	$(BEND) tests/test_math.bend
 	$(BEND) PROOF.bend
@@ -167,6 +189,7 @@ test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_
 	./build/test_pool
 	./build/test_buffer
 	./build/test_ecs
+	./build/test_particle_codec
 	$(MAKE) example-ecs
 
 build/app: examples/ecs_turn_based.bend src/ecs.bend src/ecs.c src/buffer.bend src/buffer.c src/arena.bend src/arena.c native/mem_handle.c native/mem_sys.c | build
@@ -181,6 +204,15 @@ build/ecs_turn_based: examples/ecs_turn_based.bend src/ecs.bend src/ecs.c src/bu
 
 example-ecs: build/ecs_turn_based
 	./build/ecs_turn_based
+
+build/particle_codec.o: native/particle_codec.c native/particle_codec.h | build
+	$(CC) $(CFLAGS) -c native/particle_codec.c -o $@
+
+build/test_particle_codec: tests/test_particle_codec.c native/particle_codec.c native/particle_codec.h | build
+	$(CC) $(CFLAGS) -I native tests/test_particle_codec.c native/particle_codec.c -lm -o $@
+
+particle-codec-test: build/test_particle_codec
+	./build/test_particle_codec
 
 build/particles_bench: examples/particles_bench.bend src/buffer.bend src/buffer.c native/mem_handle.c native/mem_sys.c | build
 	$(BEND) examples/particles_bench.bend -o build/particles_bench.c

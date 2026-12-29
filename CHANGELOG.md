@@ -20,6 +20,16 @@ and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.
 ### Added
 
 - Baseline project license, changelog, and `llms.txt` documentation.
+- 1M-particle uvec2 layout (8 bytes per particle, 64-bit word): C11 codec and CPU reference in `native/particle_codec.c`, with unit tests in `tests/test_particle_codec.c`.
+- GLSL compute passes for 1M particles in `examples/gpu_compute_1m/particles_1m.comp` (`PARTICLE_PASS_INIT` / `PARTICLE_PASS_STEP`), workgroup size 256.
+- Headless Vulkan parity test `tests/test_gpu_compute_1m.c` (`make gpu-1m-test`), comparing the GPU result with the CPU reference over 1M particles.
+- GPU limit checks in `native/gpu_limits.h`: VRAM budget at 80% of the largest device-local heap, `maxStorageBufferRange`, `minStorageBufferOffsetAlignment`, `maxComputeWorkGroupSize` (256), and dispatch group limits in all three axes. Enforced in `native/gfx_vk.c`.
+- `src/particles.bend` constants, exported through `src/lib.bend`; `gpu-compute-1m` example scaffold.
+- CI validates shaders with `glslangValidator` (`make shaders`) and runs the 1M parity test on lavapipe.
+
+### Fixed
+
+- `native/io_glfw.c` and `native/gpu_snapshot.c`: `#ifdef CID(name)` replaced by `#if CID(name)` so `make io-glfw` builds with `-Werror`; Bend's CID rewriting is unchanged.
 
 ## [1.1.0]
 
