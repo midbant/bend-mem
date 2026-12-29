@@ -19,6 +19,7 @@ and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- Console AI chat over the MCP server in `tools/ai_chat/` (stdlib only): stdio JSON-RPC client, message contract, deterministic command router, and REPL/one-shot CLI (`make ai-chat-test`).
 - Baseline project license, changelog, and `llms.txt` documentation.
 - 1M-particle uvec2 layout (8 bytes per particle, 64-bit word): C11 codec and CPU reference in `native/particle_codec.c`, with unit tests in `tests/test_particle_codec.c`.
 - GLSL compute passes for 1M particles in `examples/gpu_compute_1m/particles_1m.comp` (`PARTICLE_PASS_INIT` / `PARTICLE_PASS_STEP`), workgroup size 256.
