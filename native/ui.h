@@ -1,6 +1,7 @@
 #ifndef BEND_UI_H
 #define BEND_UI_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -66,6 +67,13 @@ int ui_height(uint32_t ui, float *out_height);
 int ui_log(uint32_t ui, const char *value);
 int ui_console(uint32_t ui, float x, float y, float width, float height);
 int ui_inspector(uint32_t ui, float x, float y);
+int ui_inspector_bind(uint32_t ui, uint32_t arena_handle, uint32_t buffer_handle);
+int ui_hex_u32(uint32_t ui, float x, float y, const char *label, uint32_t value,
+               uint32_t rgba);
+int ui_hex_bytes(uint32_t ui, float x, float y, const uint8_t *bytes, size_t size,
+                 uint32_t base_addr, uint32_t rgba);
+int ui_command_count(uint32_t ui, uint32_t *out_count);
+int ui_get_command(uint32_t ui, uint32_t index, BendUiCommand *out_command);
 
 #ifdef __cplusplus
 }

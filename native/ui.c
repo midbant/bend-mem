@@ -81,6 +81,8 @@ typedef struct UiContext {
     uint32_t log_start;
     uint32_t input_keys;
     uint32_t input_text;
+    uint32_t inspected_arena;
+    uint32_t inspected_buffer;
     float width;
     float height;
     float mouse_x;
@@ -907,19 +909,185 @@ int ui_console(uint32_t handle, float x, float y, float width, float height)
     return code;
 }
 
+static uint32_t ui_crc32(const void *data, size_t size)
+{
+    const uint8_t *bytes = data;
+    uint32_t crc = 0xFFFFFFFFu;
+    if (!bytes && size > 0u)
+        return 0u;
+    for (size_t i = 0u; i < size; ++i) {
+        crc ^= bytes[i];
+        for (uint32_t bit = 0u; bit < 8u; ++bit) {
+            uint32_t mask = (uint32_t)-(int32_t)(crc & 1u);
+            crc = (crc >> 1) ^ (0xEDB88320u & mask);
+        }
+    }
+    return ~crc;
+}
+
+int ui_hex_u32(uint32_t handle, float x, float y, const char *label,
+               uint32_t value, uint32_t rgba)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    char line[sizeof(((BendUiCommand *)0)->text)];
+    if (label && label[0] != '\0')
+        (void)snprintf(line, sizeof(line), "%s: %08X", label, value);
+    else
+        (void)snprintf(line, sizeof(line), "%08X", value);
+    return ui_emit_text(ui, x, y, line, rgba);
+}
+
+int ui_hex_bytes(uint32_t handle, float x, float y, const uint8_t *bytes,
+                 size_t size, uint32_t base_addr, uint32_t rgba)
+{
+    static const char hex_digits[] = "0123456789ABCDEF";
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    if (size == 0u)
+        return 0;
+    if (!bytes)
+        return EINVAL;
+
+    const size_t bytes_per_row = 4u;
+    const size_t max_rows = 16u;
+    size_t offset = 0u;
+    size_t row = 0u;
+    while (offset < size && row < max_rows && !code) {
+        char line[sizeof(((BendUiCommand *)0)->text)];
+        uint32_t addr = base_addr + (uint32_t)offset;
+        int written = (addr <= 0xFFFFu)
+                          ? snprintf(line, sizeof(line), "%04X:", addr)
+                          : snprintf(line, sizeof(line), "%08X:", addr);
+        if (written < 0)
+            return EIO;
+        size_t pos = (size_t)written;
+        if (pos >= sizeof(line))
+            pos = sizeof(line) - 1u;
+        size_t count = size - offset;
+        if (count > bytes_per_row)
+            count = bytes_per_row;
+        for (size_t i = 0u; i < count && pos + 3u < sizeof(line); ++i) {
+            uint8_t byte = bytes[offset + i];
+            line[pos++] = ' ';
+            line[pos++] = hex_digits[(byte >> 4) & 0x0Fu];
+            line[pos++] = hex_digits[byte & 0x0Fu];
+        }
+        line[pos] = '\0';
+        code = ui_emit_text(ui, x, y + (float)row * 20.0f, line, rgba);
+        offset += count;
+        ++row;
+    }
+    return code;
+}
+
+int ui_inspector_bind(uint32_t handle, uint32_t arena_handle,
+                      uint32_t buffer_handle)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    ui->inspected_arena = arena_handle;
+    ui->inspected_buffer = buffer_handle;
+    return 0;
+}
+
+int ui_command_count(uint32_t handle, uint32_t *out_count)
+{
+    UiContext *ui = NULL;
+    if (!out_count)
+        return EINVAL;
+    int code = ui_lookup(handle, &ui);
+    if (!code)
+        *out_count = ui->command_count;
+    return code;
+}
+
+int ui_get_command(uint32_t handle, uint32_t index, BendUiCommand *out_command)
+{
+    UiContext *ui = NULL;
+    if (!out_command)
+        return EINVAL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    if (index >= ui->command_count)
+        return EINVAL;
+    *out_command = ui->commands[index];
+    return 0;
+}
+
 int ui_inspector(uint32_t handle, float x, float y)
 {
     UiContext *ui = NULL;
     int code = ui_lookup(handle, &ui);
     if (code)
         return code;
+
+    uint32_t cmd_count = ui->command_count;
+    size_t cmd_bytes = (size_t)cmd_count * sizeof(BendUiCommand);
+    uint32_t cmd_crc = ui_crc32(ui->commands, cmd_bytes);
+    void *mem_ptr = NULL;
+    size_t mem_cap = 0u;
+    if (bend_mem_handle_view(ui->command_memory, &mem_ptr, &mem_cap) !=
+        BEND_MEM_OK) {
+        mem_ptr = NULL;
+        mem_cap = 0u;
+    }
+
     code = ui_emit_text(ui, x, y, "INSPECTOR", UI_COLOR_TEXT);
     if (!code)
-        code = ui_emit_text(ui, x, y + 32.0f, "BEND-MEM / V2.0", 0x9AAABDFFu);
+        code = ui_hex_u32(handle, x, y + 24.0f, "MEM",
+                          (uint32_t)(ui->command_memory & 0xFFFFFFFFu),
+                          0x9AAABDFFu);
     if (!code)
-        code = ui_emit_text(ui, x, y + 64.0f, "MEMORY: READY", 0x9AAABDFFu);
+        code = ui_hex_u32(handle, x, y + 44.0f, "CMD", cmd_count, 0x9AAABDFFu);
+    if (!code)
+        code = ui_hex_u32(handle, x, y + 64.0f, "CAP", (uint32_t)mem_cap,
+                          0x9AAABDFFu);
+    if (!code)
+        code = ui_hex_u32(handle, x, y + 84.0f, "CRC", cmd_crc, 0x53B7F5FFu);
+    if (!code)
+        code = ui_hex_u32(handle, x, y + 104.0f, "ARENA", ui->inspected_arena,
+                          0x9AAABDFFu);
+    if (!code)
+        code = ui_hex_u32(handle, x, y + 124.0f, "BUF", ui->inspected_buffer,
+                          0x9AAABDFFu);
+    if (!code) {
+        if (mem_ptr && cmd_bytes > 0u) {
+            size_t preview = cmd_bytes < 16u ? cmd_bytes : 16u;
+            code = ui_hex_bytes(handle, x, y + 148.0f, (const uint8_t *)mem_ptr,
+                                preview, 0u, 0x9AAABDFFu);
+        } else {
+            code = ui_emit_text(ui, x, y + 148.0f, "MEM: EMPTY", 0x9AAABDFFu);
+        }
+    }
     return code;
 }
+
+#ifndef CID____src_ui_panel_begin
+#define CID____src_ui_panel_begin UINT32_MAX
+#endif
+#ifndef CID____src_ui_panel_end
+#define CID____src_ui_panel_end UINT32_MAX
+#endif
+#ifndef CID____src_ui_layout_button
+#define CID____src_ui_layout_button UINT32_MAX
+#endif
+#ifndef CID____src_ui_needs_redraw
+#define CID____src_ui_needs_redraw UINT32_MAX
+#endif
+#ifndef CID____src_ui_inspector_bind
+#define CID____src_ui_inspector_bind UINT32_MAX
+#endif
+#ifndef CID____src_ui_hex_u32
+#define CID____src_ui_hex_u32 UINT32_MAX
+#endif
 
 static Term ui_result(Env env, IoWork *work, Term value, int code)
 {
@@ -1292,4 +1460,35 @@ static void __attribute__((constructor)) ui_inspector_use(void)
     uint32_t id = CID(inspector);
     if (id != UINT32_MAX)
         io_eff(id, ui_inspector_run);
+}
+
+Term ui_inspector_bind_run(Env env, Term *args, IoWork *work)
+{
+    int code = ui_inspector_bind((uint32_t)args[0], (uint32_t)args[1],
+                                 (uint32_t)args[2]);
+    return ui_result(env, work, term_pak(CID(Unit), 0u), code);
+}
+static void __attribute__((constructor)) ui_inspector_bind_use(void)
+{
+    uint32_t id = CID(inspector_bind);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_inspector_bind_run);
+}
+
+Term ui_hex_u32_run(Env env, Term *args, IoWork *work)
+{
+    char *label = ui_term_string(env, args[3]);
+    if (!label)
+        return ui_result(env, work, term_pak(CID(Unit), 0u), ENOMEM);
+    int code = ui_hex_u32((uint32_t)args[0], ui_term_f32(args[1]),
+                          ui_term_f32(args[2]), label, (uint32_t)args[4],
+                          (uint32_t)args[5]);
+    free(label);
+    return ui_result(env, work, term_pak(CID(Unit), 0u), code);
+}
+static void __attribute__((constructor)) ui_hex_u32_use(void)
+{
+    uint32_t id = CID(hex_u32);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_hex_u32_run);
 }

@@ -45,8 +45,8 @@ jobs:
       - name: Build and run headless native UI test
         run: make CC=clang build/test_ui_native && ./build/test_ui_native
 
-      - name: Dry-run OpenGL UI demo target
-        run: make -n ui-demo
+      - name: Build OpenGL UI demo target
+        run: make build/ui_demo
 
-      - name: Dry-run Vulkan UI demo target
-        run: make -n ui-demo-vk
+      - name: Build Vulkan UI demo target
+        run: make build/ui_demo_vk

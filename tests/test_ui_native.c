@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef uintptr_t Term;
 typedef void *Env;
@@ -201,8 +202,75 @@ int main(void)
     uint32_t external_ui = 0u;
     assert(ui_init_with_gfx(1u, 2u, &external_ui) == 0);
     assert(test_gfx_init_count == 1u);
+
+    uint32_t cmd_count = 0u;
+    BendUiCommand cmd;
+    const uint8_t sample_bytes[6] = { 0xDEu, 0xADu, 0xBEu, 0xEFu, 0x01u, 0x02u };
+    const uint8_t single_byte[1] = { 0xAAu };
+
+    assert(ui_hex_u32(0u, 0.0f, 0.0f, "BAD", 1u, 0xFFFFFFFFu) == EINVAL);
+    assert(ui_hex_bytes(0u, 0.0f, 0.0f, sample_bytes, 6u, 0u, 0xFFFFFFFFu) == EINVAL);
+    assert(ui_hex_bytes(external_ui, 0.0f, 0.0f, NULL, 4u, 0u, 0xFFFFFFFFu) == EINVAL);
+    assert(ui_command_count(0u, &cmd_count) == EINVAL);
+    assert(ui_command_count(external_ui, NULL) == EINVAL);
+    assert(ui_get_command(external_ui, 0u, NULL) == EINVAL);
+
     assert(ui_begin(external_ui) == 0);
+    assert(ui_hex_bytes(external_ui, 0.0f, 0.0f, NULL, 0u, 0u, 0xFFFFFFFFu) == 0);
+    assert(ui_command_count(external_ui, &cmd_count) == 0 && cmd_count == 0u);
+    assert(ui_hex_u32(external_ui, 10.0f, 10.0f, "VAL", 0xDEADBEEFu, 0xFFFFFFFFu) == 0);
+    assert(ui_hex_u32(external_ui, 10.0f, 30.0f, NULL, 0x2Au, 0xFFFFFFFFu) == 0);
+    assert(ui_hex_bytes(external_ui, 10.0f, 50.0f, sample_bytes, sizeof(sample_bytes),
+                        0x0010u, 0xFFFFFFFFu) == 0);
+    assert(ui_hex_bytes(external_ui, 10.0f, 90.0f, single_byte, sizeof(single_byte),
+                        0x00100000u, 0xFFFFFFFFu) == 0);
+    assert(ui_command_count(external_ui, &cmd_count) == 0 && cmd_count == 5u);
+    assert(ui_get_command(external_ui, 0u, &cmd) == 0);
+    assert(cmd.type == BEND_UI_TEXT && strcmp(cmd.text, "VAL: DEADBEEF") == 0);
+    assert(ui_get_command(external_ui, 1u, &cmd) == 0);
+    assert(cmd.type == BEND_UI_TEXT && strcmp(cmd.text, "0000002A") == 0);
+    assert(ui_get_command(external_ui, 2u, &cmd) == 0);
+    assert(cmd.type == BEND_UI_TEXT && strcmp(cmd.text, "0010: DE AD BE EF") == 0);
+    assert(ui_get_command(external_ui, 3u, &cmd) == 0);
+    assert(cmd.type == BEND_UI_TEXT && strcmp(cmd.text, "0014: 01 02") == 0);
+    assert(ui_get_command(external_ui, 4u, &cmd) == 0);
+    assert(cmd.type == BEND_UI_TEXT && strcmp(cmd.text, "00100000: AA") == 0);
     assert(ui_end(external_ui) == 0);
+
+    assert(ui_begin(external_ui) == 0);
+    assert(ui_inspector(external_ui, 10.0f, 10.0f) == 0);
+    assert(ui_command_count(external_ui, &cmd_count) == 0 && cmd_count == 8u);
+    assert(ui_get_command(external_ui, 0u, &cmd) == 0);
+    assert(strcmp(cmd.text, "INSPECTOR") == 0);
+    assert(ui_get_command(external_ui, 7u, &cmd) == 0);
+    assert(strcmp(cmd.text, "MEM: EMPTY") == 0);
+    assert(ui_end(external_ui) == 0);
+
+    char crc_first[sizeof(cmd.text)];
+    char crc_second[sizeof(cmd.text)];
+    assert(ui_inspector_bind(external_ui, 0x00001234u, 0x0000ABCDu) == 0);
+    assert(ui_begin(external_ui) == 0);
+    assert(ui_text(external_ui, 10.0f, 10.0f, "A", 0xFFFFFFFFu) == 0);
+    assert(ui_inspector(external_ui, 10.0f, 40.0f) == 0);
+    assert(ui_command_count(external_ui, &cmd_count) == 0 && cmd_count == 12u);
+    assert(ui_get_command(external_ui, 2u, &cmd) == 0 && strncmp(cmd.text, "MEM: ", 5u) == 0);
+    assert(ui_get_command(external_ui, 3u, &cmd) == 0 && strcmp(cmd.text, "CMD: 00000001") == 0);
+    assert(ui_get_command(external_ui, 4u, &cmd) == 0 && strncmp(cmd.text, "CAP: ", 5u) == 0);
+    assert(ui_get_command(external_ui, 5u, &cmd) == 0 && strncmp(cmd.text, "CRC: ", 5u) == 0);
+    memcpy(crc_first, cmd.text, sizeof(crc_first));
+    assert(ui_get_command(external_ui, 6u, &cmd) == 0 && strcmp(cmd.text, "ARENA: 00001234") == 0);
+    assert(ui_get_command(external_ui, 7u, &cmd) == 0 && strcmp(cmd.text, "BUF: 0000ABCD") == 0);
+    assert(ui_get_command(external_ui, 8u, &cmd) == 0 && strncmp(cmd.text, "0000: ", 6u) == 0);
+    assert(ui_end(external_ui) == 0);
+
+    assert(ui_begin(external_ui) == 0);
+    assert(ui_text(external_ui, 10.0f, 10.0f, "B", 0xFFFFFFFFu) == 0);
+    assert(ui_inspector(external_ui, 10.0f, 40.0f) == 0);
+    assert(ui_get_command(external_ui, 5u, &cmd) == 0 && strncmp(cmd.text, "CRC: ", 5u) == 0);
+    memcpy(crc_second, cmd.text, sizeof(crc_second));
+    assert(strcmp(crc_first, crc_second) != 0);
+    assert(ui_end(external_ui) == 0);
+
     assert(ui_shutdown(external_ui) == 0);
     return 0;
 }
