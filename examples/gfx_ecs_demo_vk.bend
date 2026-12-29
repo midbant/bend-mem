@@ -153,7 +153,7 @@ def main() -> IO(Unit):
     +gfx: U32 <- IO.try(U32, Gfx.init(window))
     +shader: U32 <- IO.try(U32, Gfx.create_shader(gfx, "build/gfx_ecs_vk.vert.spv", "build/gfx_ecs_vk.frag.spv"))
     +gpu_buffer: U32 <- IO.try(U32, Gfx.bind_instance_buffer(gfx, instances, 64))
-    IO.print("bend-mem ECS demo: 10235 renderable ECS entities + 5 rewind markers; 10235 GPU instances; press R to restore five snapshots")
+    IO.print("bend-SDK ECS demo: 10235 renderable ECS entities + 5 rewind markers; 10235 GPU instances; press R to restore five snapshots")
     Unit <- run_loop(False{}, window, arena, gfx, shader, gpu_buffer, world0, world1, world2, world3, world4, snapshot0, snapshot1, snapshot2, snapshot3, snapshot4, positions, velocities, colors, instances)
     Unit <- IO.try(Unit, Gfx.shutdown(gfx))
     Unit <- IO.try(Unit, Io.shutdown(window))

@@ -1,6 +1,14 @@
-# bend-mem
+# bend-SDK
 
-> Arena and fixed-size pool allocators, typed buffers, and ECS core for Bend 2; v1.2.0 (main @ 2a2876a).
+> Arena and fixed-size pool allocators, typed buffers, and ECS core for Bend 2; target release 2.0.0-alpha.2.
+
+## Migration from bend-mem
+
+The public project name is now bend-SDK. The GitHub repository remains
+`midbant/bend-mem`; there is no separate package registry name to change.
+Prefer `src/bend_sdk.bend` for the convenience module. The deprecated
+`src/bend_mem.bend` compatibility entrypoint and existing APIs remain
+available. Native C symbols and `BEND_MEM_*` identifiers are unchanged.
 
 ## Compiler
 

@@ -786,9 +786,9 @@ static int create_device(VkGfxEntry *entry)
         return EIO;
     VkApplicationInfo app = {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-        .pApplicationName = "bend-mem",
+        .pApplicationName = "bend-SDK",
         .applicationVersion = VK_MAKE_VERSION(1, 3, 2),
-        .pEngineName = "bend-mem",
+        .pEngineName = "bend-SDK",
         .engineVersion = VK_MAKE_VERSION(1, 3, 2),
         .apiVersion = VK_API_VERSION_1_0
     };
