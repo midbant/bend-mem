@@ -1779,7 +1779,9 @@ Term gfx_init_run(Env env, Term *args, IoWork *work)
 #ifndef CID____src_gfx_vk_shutdown
 #define CID____src_gfx_vk_shutdown UINT32_MAX
 #endif
+#if CID(init)
 static void __attribute__((constructor)) gfx_init_use(void) { uint32_t id = CID(init); if (id != UINT32_MAX) io_eff(id, gfx_init_run); }
+#endif
 Term gfx_begin_frame_run(Env env, Term *args, IoWork *work)
 {
     float values[4];
@@ -1790,7 +1792,9 @@ Term gfx_begin_frame_run(Env env, Term *args, IoWork *work)
     int code = gfx_begin_frame((uint32_t)args[0], values[0], values[1], values[2], values[3]);
     return vk_result(env, work, 0, code);
 }
+#if CID(begin_frame)
 static void __attribute__((constructor)) gfx_begin_frame_use(void) { uint32_t id = CID(begin_frame); if (id != UINT32_MAX) io_eff(id, gfx_begin_frame_run); }
+#endif
 Term gfx_create_shader_run(Env env, Term *args, IoWork *work)
 {
     uint64_t vs_length = 0, fs_length = 0;
@@ -1807,7 +1811,9 @@ Term gfx_create_shader_run(Env env, Term *args, IoWork *work)
     free(fs);
     return vk_result(env, work, shader, code);
 }
+#if CID(create_shader)
 static void __attribute__((constructor)) gfx_create_shader_use(void) { uint32_t id = CID(create_shader); if (id != UINT32_MAX) io_eff(id, gfx_create_shader_run); }
+#endif
 Term gfx_bind_instance_buffer_run(Env env, Term *args, IoWork *work)
 {
     uint32_t binding = 0;
@@ -1815,14 +1821,18 @@ Term gfx_bind_instance_buffer_run(Env env, Term *args, IoWork *work)
                                         (uint32_t)args[2], &binding);
     return vk_result(env, work, binding, code);
 }
+#if CID(bind_instance_buffer)
 static void __attribute__((constructor)) gfx_bind_instance_buffer_use(void) { uint32_t id = CID(bind_instance_buffer); if (id != UINT32_MAX) io_eff(id, gfx_bind_instance_buffer_run); }
+#endif
 Term gfx_draw_instanced_run(Env env, Term *args, IoWork *work)
 {
     int code = gfx_draw_instanced((uint32_t)args[0], (uint32_t)args[1],
                                   (uint32_t)args[2], (uint32_t)args[3]);
     return vk_result(env, work, 0, code);
 }
+#if CID(draw_instanced)
 static void __attribute__((constructor)) gfx_draw_instanced_use(void) { uint32_t id = CID(draw_instanced); if (id != UINT32_MAX) io_eff(id, gfx_draw_instanced_run); }
+#endif
 
 Term gfx_create_points_pipeline_run(Env env, Term *args, IoWork *work)
 {
@@ -1869,13 +1879,17 @@ Term gfx_end_frame_run(Env env, Term *args, IoWork *work)
     int code = gfx_end_frame((uint32_t)args[0]);
     return vk_result(env, work, 0, code);
 }
+#if CID(end_frame)
 static void __attribute__((constructor)) gfx_end_frame_use(void) { uint32_t id = CID(end_frame); if (id != UINT32_MAX) io_eff(id, gfx_end_frame_run); }
+#endif
 Term gfx_shutdown_run(Env env, Term *args, IoWork *work)
 {
     int code = gfx_shutdown((uint32_t)args[0]);
     return vk_result(env, work, 0, code);
 }
+#if CID(shutdown)
 static void __attribute__((constructor)) gfx_shutdown_use(void) { uint32_t id = CID(shutdown); if (id != UINT32_MAX) io_eff(id, gfx_shutdown_run); }
+#endif
 
 #ifndef CID____src_gfx_vk_create_compute_pipeline
 #define CID____src_gfx_vk_create_compute_pipeline UINT32_MAX
@@ -1914,12 +1928,14 @@ Term gfx_draw_rect_run(Env env, Term *args, IoWork *work)
                              (uint32_t)args[5]);
     return vk_result(env, work, 0, code);
 }
+#if CID(draw_rect)
 static void __attribute__((constructor)) gfx_draw_rect_use(void)
 {
     uint32_t id = CID(draw_rect);
     if (id != UINT32_MAX)
         io_eff(id, gfx_draw_rect_run);
 }
+#endif
 
 Term gfx_draw_text_run(Env env, Term *args, IoWork *work)
 {
@@ -1934,12 +1950,14 @@ Term gfx_draw_text_run(Env env, Term *args, IoWork *work)
     free(text);
     return vk_result(env, work, 0, code);
 }
+#if CID(draw_text)
 static void __attribute__((constructor)) gfx_draw_text_use(void)
 {
     uint32_t id = CID(draw_text);
     if (id != UINT32_MAX)
         io_eff(id, gfx_draw_text_run);
 }
+#endif
 
 Term gfx_draw_graph_run(Env env, Term *args, IoWork *work)
 {
@@ -1959,12 +1977,14 @@ Term gfx_draw_graph_run(Env env, Term *args, IoWork *work)
                           (const float *)samples, count);
     return vk_result(env, work, 0, code);
 }
+#if CID(draw_graph)
 static void __attribute__((constructor)) gfx_draw_graph_use(void)
 {
     uint32_t id = CID(draw_graph);
     if (id != UINT32_MAX)
         io_eff(id, gfx_draw_graph_run);
 }
+#endif
 
 static void vk_cmd_barrier_compute_to_draw(VkCommandBuffer cmd)
 {
@@ -2391,12 +2411,14 @@ Term gfx_create_compute_pipeline_run(Env env, Term *args, IoWork *work)
     free(path);
     return vk_result(env, work, pipeline, code);
 }
+#if CID(create_compute_pipeline)
 static void __attribute__((constructor)) gfx_create_compute_pipeline_use(void)
 {
     uint32_t id = CID(create_compute_pipeline);
     if (id != UINT32_MAX)
         io_eff(id, gfx_create_compute_pipeline_run);
 }
+#endif
 
 Term gfx_bind_compute_buffer_run(Env env, Term *args, IoWork *work)
 {
@@ -2404,12 +2426,14 @@ Term gfx_bind_compute_buffer_run(Env env, Term *args, IoWork *work)
                                        (uint32_t)args[2], (uint32_t)args[3]);
     return vk_result(env, work, 0, code);
 }
+#if CID(bind_compute_buffer)
 static void __attribute__((constructor)) gfx_bind_compute_buffer_use(void)
 {
     uint32_t id = CID(bind_compute_buffer);
     if (id != UINT32_MAX)
         io_eff(id, gfx_bind_compute_buffer_run);
 }
+#endif
 
 Term gfx_dispatch_compute_run(Env env, Term *args, IoWork *work)
 {
@@ -2418,10 +2442,12 @@ Term gfx_dispatch_compute_run(Env env, Term *args, IoWork *work)
                                     (uint32_t)args[4]);
     return vk_result(env, work, 0, code);
 }
+#if CID(dispatch_compute)
 static void __attribute__((constructor)) gfx_dispatch_compute_use(void)
 {
     uint32_t id = CID(dispatch_compute);
     if (id != UINT32_MAX)
         io_eff(id, gfx_dispatch_compute_run);
 }
+#endif
 
