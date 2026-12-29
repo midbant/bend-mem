@@ -1,6 +1,13 @@
 # bend-SDK
 
-Verifiable arena and fixed-size pool allocators for Bend 2, typed buffers, and a compact ECS core. Current target release: **2.0.0-alpha.2**.
+Verifiable arena and fixed-size pool allocators for Bend 2, typed buffers, and a compact ECS core. Current target release: **2.0.0** (in development).
+
+## v2.0 scope
+
+- **In v2.0:** up to **1,000,000 particles** in the 8-byte `uvec2` layout (`examples/gpu_compute_1m`), a Vulkan 3D points path with depth buffer, orbit/free camera, and vertex pulling from a storage buffer (`POINT_LIST`), Immediate Mode UI, binary I/O, and the headless tests.
+- **Moved to v2.1+:** 100M–200M particles, `vkCmdDrawIndirect`, frames-in-flight, and compressed snapshots of 800 MB–1.6 GB buffers.
+- **Deferred to the final v2.0 polish:** UI redesign, the AI panel, and the `ui_inspector` demo. The current Immediate Mode UI and headless tests are kept as they are.
+- Roadmap and per-step status: [`ROADMAP_v2.0.0.md`](ROADMAP_v2.0.0.md).
 
 ## Migration from bend-mem
 
@@ -71,11 +78,33 @@ The formal `LAWS`/`PROOF` suite covers only the pure mathematical core in `src/m
 
 The proof suite is checked with **Bend 2.0.41** using `bend PROOF.bend`. The normal Bend proof checker accepts these exact laws. Bend 2.0.41's optional `--verdict` kernel currently reports `out of fuel` on the `checked_add` proof because of the U32 maximum constant; this release does not claim independent kernel verification. The laws do not prove ECS behavior, C FFI behavior, pointer validity, allocator correctness, operating-system calls, or physical memory availability. ECS, C FFI, and OS-facing behavior are checked with unit/integration tests and CI; they are not formally proven.
 
+## Graphics backends
+
+The `gfx` API has two backends:
+
+- **Vulkan** (`native/gfx_vk.c`, the main path for compute, particles, and 3D).
+- **OpenGL fallback** (`native/gfx_gl.c`, window, UI, and 2D only: no compute and no particle buffers).
+
+`native/gfx_select.c` picks one at start. Before the window is created, `io_glfw_init_auto` runs a light Vulkan probe (a hidden test window, an instance, a surface, and a device with swapchain plus graphics and compute on a present-capable family; no logical device or swapchain). If the probe passes, the window is created for Vulkan (`GLFW_NO_API`); otherwise for OpenGL. `gfx_init` then uses the backend that matches the window. A Vulkan window whose Vulkan init fails returns the error; the fallback cannot take over, because the window has no OpenGL context.
+
+Select a backend explicitly with `--gfx=auto|vk|fallback` on the command line (Linux, read from `/proc/self/cmdline`) or with the `BEND_GFX` environment variable (the command line wins). `vk` fails when Vulkan is unavailable; `fallback` fails on a Vulkan window. The active backend is printed to stderr as `gfx backend: …`.
+
+Only one backend is active per process. The Bend demos still import their backend directly (`src/gfx_vk.bend` or `src/gfx.bend`); the dispatcher is used by C builds through `native/io_glfw_auto.c` and `native/gfx_select.c`.
+Only one backend is active per process. The Bend demos still import their backend directly (`src/gfx_vk.bend` or `src/gfx.bend`); the dispatcher is used by C builds through `native/io_glfw_auto.c` and `native/gfx_select.c`.
+
+## MCP server
+
+`python3 tools/mcp/server.py` starts a stdio MCP server (JSON-RPC 2.0, Python 3 standard library only). It exposes eight tools: `run_tests`, `build_shaders`, `inspect_gpu_limits`, `run_1m_parity`, `read_sdk_docs` (`llms`, `readme`, `modules`, `examples`), `scan_assets` (models, textures and audio under a folder of the repository), `verify_proofs` (`bend PROOF.bend`), and `build_app` (`app`, `ecs_turn_based`, `particles_bench`). Paths are relative to the repository root. Absolute paths, `..`, and unlisted build targets are rejected. Details: `tools/mcp/README.md`.
+>
 ## Build and verification
 
 - `make test`: native tests, Bend unit tests, the math proof checker, ECS tests (`test_ecs`), and the `example-ecs` build-and-run target (requires Bend 2.0.41).
 - `make ui-demo`: build and run the immediate-mode UI demo on the GLFW/OpenGL fallback (requires GLFW, OpenGL, and Bend 2.0.41). The native UI behavior test is headless and runs as part of `make test`; `make core` and `make io` remain free of graphics dependencies.
 - `make ui-demo-vk`: build and run the same UI over the existing Vulkan overlay path (requires GLFW, Vulkan, and Bend 2.0.41). `make core` and `make io` remain free of graphics dependencies.
+- `make gpu-3d-test`: headless check of the 3D points path (1M particles, depth, camera, and the legacy 2D path) on a Vulkan device. It needs a display (for example `xvfb-run -a`) and a Vulkan ICD such as lavapipe. Add `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` to run with the validation layer. The target does not run in `make test`.
+- `make test` also runs `build/test_camera3d`, the orbit and free camera math test (pure C, no GPU).
+- `make gfx-fallback`: build the Vulkan-free fallback binary (`build/test_gfx_fallback`, OpenGL only, no `libvulkan` link). Needs GLFW and OpenGL.
+- `make gfx-auto-test`: run the UI check on the auto dispatcher (Vulkan when available) and on the fallback. Needs a display (for example `xvfb-run -a make gfx-auto-test`) and an OpenGL driver; the Vulkan case also needs a Vulkan ICD such as lavapipe.
 - `make bench`: run the 100,000- and 1,000,000-particle allocation cases.
 - `BEND_MEM_BENCH_50M=1 make bench`: additionally run the 50,000,000-particle case.
 - `make asset-tests`: optional glTF/OBJ mesh and PNG loader tests (pure C, no Bend, GPU, or display required).
@@ -104,4 +133,6 @@ The Makefile defaults to `CC=clang`; local Linux builds use Clang. The particle 
 - The OBJ loader does not deduplicate vertices and ignores materials (`usemtl`/`mtllib`); glTF materials are reported only as an index.
 - Vendored cgltf reads some buffer fields without alignment. UBSan flags this (`-fsanitize=alignment`); it is upstream behavior and is not suppressed in the build.
 - Thread safety and multi-size pools are outside the current scope.
+- The 3D points path is checked headlessly on lavapipe with the validation layer (no errors or warnings). It has no pixel-level depth test, and no FPS or VRAM measurements yet.
+- `examples/gpu_compute_1m` (Bend side) was not built in this change because the Bend 2.0.41 compiler was not available; its C side is covered by `make gpu-3d-test`.
 - Bend 2.0.41 is run in Linux CI; Windows uses WSL for Bend tests and proofs.
