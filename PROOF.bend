@@ -47,6 +47,36 @@ law std430_particle_core_stride_is_16_aligned:
 law std430_particle_extended_stride_is_16_aligned:
   {MathMem.is_aligned(32n, 16n) == True{} : Bool}
 
+law uvec2_particle_stride_is_8_bytes:
+  {Nat.mul(2n, 4n) == 8n : Nat}
+
+law uvec2_particle_stride_is_8_aligned:
+  {MathMem.is_aligned(8n, 8n) == True{} : Bool}
+
+law uvec2_1m_buffer_offset_aligned_to_16:
+  {MathMem.is_aligned(8000000n, 16n) == True{} : Bool}
+
+law uvec2_pos_xy_fills_low_word:
+  {Nat.add(16n, 16n) == 32n : Nat}
+
+law uvec2_pos_z_vel_phase_fill_high_word:
+  {Nat.add(Nat.add(8n, 18n), 6n) == 32n : Nat}
+
+law uvec2_vel_fields_are_6_bits_apart:
+  {Nat.add(Nat.add(8n, 6n), 0n) == 14n : Nat}
+
+law uvec2_phase_is_bits_26_to_31:
+  {Nat.add(26n, 6n) == 32n : Nat}
+
+law uvec2_workgroups_cover_1m_particles:
+  {Nat.div(Nat.add(1000000n, 255n), 256n) == 3907n : Nat}
+
+law uvec2_workgroup_ceil_div_is_exact_for_512:
+  {Nat.div(Nat.add(512n, 255n), 256n) == 2n : Nat}
+
+law uvec2_8_bytes_for_256_particles_is_2048:
+  {Nat.mul(256n, 8n) == 2048n : Nat}
+
 law snapshot_header_magic_offset_is_zero:
   {0n == 0n : Nat}
 
@@ -141,6 +171,36 @@ def std430_particle_core_stride_is_16_aligned():
   {==}
 
 def std430_particle_extended_stride_is_16_aligned():
+  {==}
+
+def uvec2_particle_stride_is_8_bytes():
+  {==}
+
+def uvec2_particle_stride_is_8_aligned():
+  {==}
+
+def uvec2_1m_buffer_offset_aligned_to_16():
+  {==}
+
+def uvec2_pos_xy_fills_low_word():
+  {==}
+
+def uvec2_pos_z_vel_phase_fill_high_word():
+  {==}
+
+def uvec2_vel_fields_are_6_bits_apart():
+  {==}
+
+def uvec2_phase_is_bits_26_to_31():
+  {==}
+
+def uvec2_workgroups_cover_1m_particles():
+  {==}
+
+def uvec2_workgroup_ceil_div_is_exact_for_512():
+  {==}
+
+def uvec2_8_bytes_for_256_particles_is_2048():
   {==}
 
 def snapshot_header_magic_offset_is_zero():

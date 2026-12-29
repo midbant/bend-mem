@@ -6,6 +6,7 @@
 #include "gfx.h"
 #include "io_glfw_bridge.h"
 #include "buffer_bridge.h"
+#include "gpu_limits.h"
 #include <vulkan/vulkan.h>
 #include <GLFW/glfw3.h>
 GLFWAPI VkResult glfwCreateWindowSurface(VkInstance instance, GLFWwindow *window,
@@ -80,6 +81,7 @@ typedef struct VkGfxEntry {
     uint64_t fps_frames;
     double fps_total_ms;
     int resize_pending;
+    GpuLimits compute_limits;
     int active;
 } VkGfxEntry;
 
@@ -851,6 +853,7 @@ static int create_device(VkGfxEntry *entry)
     free(devices);
     if (entry->physical_device == VK_NULL_HANDLE)
         return ENODEV;
+    gpu_limits_query(entry->physical_device, &entry->compute_limits);
     float priority = 1.0f;
     VkDeviceQueueCreateInfo queue_info = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
@@ -1592,11 +1595,26 @@ static int gfx_vk_alloc_ssbo(VkGfxEntry *entry, VkDeviceSize size, VkBuffer *out
     return 0;
 }
 
+static VkDeviceSize gfx_vk_compute_bytes(VkDevice dev, uint32_t skip_slot, uint32_t skip_binding)
+{
+    VkDeviceSize total = 0;
+    for (uint32_t i = 0; i < GFX_VK_MAX_COMPUTE_PIPELINES; ++i) {
+        const GfxVkComputeSlot *slot = &g_vk_compute[i];
+        if (!slot->in_use || slot->device != dev) continue;
+        for (uint32_t b = 0; b < GFX_VK_MAX_COMPUTE_BINDINGS; ++b) {
+            if (i == skip_slot && b == skip_binding) continue;
+            if (slot->owned[b]) total += slot->sizes[b];
+        }
+    }
+    return total;
+}
+
 int gfx_create_compute_pipeline(uint32_t gfx, const char *spirv_path, uint32_t *out) {
     if (out) *out = 0u;
     if (!gfx || !spirv_path || !out) return EINVAL;
     VkGfxEntry *entry = lookup(gfx);
     if (!entry || entry->device == VK_NULL_HANDLE) return EINVAL;
+    if (gpu_limits_check_workgroup(&entry->compute_limits, GPU_COMPUTE_WORKGROUP_X) != 0) return ENOTSUP;
 
     uint32_t slot_idx = 0u;
     int found = 0;
@@ -1720,6 +1738,17 @@ int gfx_bind_compute_buffer(uint32_t gfx, uint32_t pipeline, uint32_t binding, u
     VkDeviceSize size = (VkDeviceSize)host_size;
     VkBuffer vk_buf = VK_NULL_HANDLE;
 
+    int shares_instance = entry->source_buffer == buffer && entry->instance_buffer != VK_NULL_HANDLE &&
+                          entry->instance_size >= size;
+    if (!shares_instance) {
+        VkDeviceSize instance_bytes = entry->instance_buffer ? (VkDeviceSize)entry->instance_size : 0;
+        VkDeviceSize in_use = gfx_vk_compute_bytes(entry->device, pipeline - 1u, binding) + instance_bytes;
+        int limit_rc = gpu_limits_check_binding(&entry->compute_limits, in_use, size);
+        if (limit_rc != 0) return limit_rc;
+    } else if (size > entry->compute_limits.max_storage_range) {
+        return ENOSPC;
+    }
+
     if (entry->source_buffer == buffer && entry->instance_buffer != VK_NULL_HANDLE && entry->instance_size >= size) {
         if (slot->owned[binding] && slot->buffers[binding] != VK_NULL_HANDLE) {
             vkDestroyBuffer(entry->device, slot->buffers[binding], NULL);
@@ -1775,10 +1804,11 @@ int gfx_bind_compute_buffer(uint32_t gfx, uint32_t pipeline, uint32_t binding, u
 
 int gfx_dispatch_compute(uint32_t gfx, uint32_t pipeline, uint32_t gx, uint32_t gy, uint32_t gz) {
     if (!gfx || !pipeline || pipeline > GFX_VK_MAX_COMPUTE_PIPELINES) return EINVAL;
-    if (gx == 0u || gy == 0u || gz == 0u) return EINVAL;
     VkGfxEntry *entry = lookup(gfx);
     GfxVkComputeSlot *slot = &g_vk_compute[pipeline - 1u];
     if (!entry || !slot->in_use || slot->device != entry->device) return EINVAL;
+    int limit_rc = gpu_limits_check_dispatch(&entry->compute_limits, gx, gy, gz);
+    if (limit_rc != 0) return limit_rc;
     if (entry->frame_active) return EBUSY;
     if (entry->command_pool == VK_NULL_HANDLE || entry->queue == VK_NULL_HANDLE) return EINVAL;
 

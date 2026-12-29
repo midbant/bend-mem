@@ -26,7 +26,7 @@ static Term gpu_snapshot_result(Env env, IoWork *work, Term value, int code)
     return io_res(env, work, value);
 }
 
-#ifdef CID(buffer_zero)
+#if CID(buffer_zero)
 Term gpu_buffer_zero_run(Env env, Term *args, IoWork *work)
 {
     void *data = NULL;
@@ -45,7 +45,7 @@ static void __attribute__((constructor)) gpu_buffer_zero_use(void)
 }
 #endif
 
-#ifdef CID(snapshot_save)
+#if CID(snapshot_save)
 Term gpu_snapshot_save_run(Env env, Term *args, IoWork *work)
 {
     int sync_code = gfx_sync_compute_buffer((uint32_t)args[0], (uint32_t)args[1], 1u);
@@ -74,7 +74,7 @@ static void __attribute__((constructor)) gpu_snapshot_save_use(void)
 }
 #endif
 
-#ifdef CID(snapshot_load)
+#if CID(snapshot_load)
 Term gpu_snapshot_load_run(Env env, Term *args, IoWork *work)
 {
     void *data = NULL;
