@@ -1,6 +1,13 @@
 # bend-SDK
 
-Verifiable arena and fixed-size pool allocators for Bend 2, typed buffers, and a compact ECS core. Current target release: **2.0.0-alpha.2**.
+Verifiable arena and fixed-size pool allocators for Bend 2, typed buffers, and a compact ECS core. Current target release: **2.0.0** (in development).
+
+## v2.0 scope
+
+- **In v2.0:** up to **1,000,000 particles** in the 8-byte `uvec2` layout (`examples/gpu_compute_1m`), a Vulkan 3D points path with depth buffer, orbit/free camera, and vertex pulling from a storage buffer (`POINT_LIST`), Immediate Mode UI, binary I/O, and the headless tests.
+- **Moved to v2.1+:** 100M–200M particles, `vkCmdDrawIndirect`, frames-in-flight, and compressed snapshots of 800 MB–1.6 GB buffers.
+- **Deferred to the final v2.0 polish:** UI redesign, the AI panel, and the `ui_inspector` demo. The current Immediate Mode UI and headless tests are kept as they are.
+- Roadmap and per-step status: [`ROADMAP_v2.0.0.md`](ROADMAP_v2.0.0.md).
 
 ## Migration from bend-mem
 
@@ -76,6 +83,8 @@ The proof suite is checked with **Bend 2.0.41** using `bend PROOF.bend`. The nor
 - `make test`: native tests, Bend unit tests, the math proof checker, ECS tests (`test_ecs`), and the `example-ecs` build-and-run target (requires Bend 2.0.41).
 - `make ui-demo`: build and run the immediate-mode UI demo on the GLFW/OpenGL fallback (requires GLFW, OpenGL, and Bend 2.0.41). The native UI behavior test is headless and runs as part of `make test`; `make core` and `make io` remain free of graphics dependencies.
 - `make ui-demo-vk`: build and run the same UI over the existing Vulkan overlay path (requires GLFW, Vulkan, and Bend 2.0.41). `make core` and `make io` remain free of graphics dependencies.
+- `make gpu-3d-test`: headless check of the 3D points path (1M particles, depth, camera, and the legacy 2D path) on a Vulkan device. It needs a display (for example `xvfb-run -a`) and a Vulkan ICD such as lavapipe. Add `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` to run with the validation layer. The target does not run in `make test`.
+- `make test` also runs `build/test_camera3d`, the orbit and free camera math test (pure C, no GPU).
 - `make bench`: run the 100,000- and 1,000,000-particle allocation cases.
 - `BEND_MEM_BENCH_50M=1 make bench`: additionally run the 50,000,000-particle case.
 - `build.bat`: run native checks and the Bend suite through WSL.
@@ -89,4 +98,6 @@ The Makefile defaults to `CC=clang`; local Linux builds use Clang. The particle 
 - ECS and native integration behavior is covered by tests and CI, not formal verification.
 - The benchmark measures buffer allocation time and requested payload bytes, not particle simulation throughput or resident physical memory.
 - Thread safety and multi-size pools are outside the current scope.
+- The 3D points path is checked headlessly on lavapipe with the validation layer (no errors or warnings). It has no pixel-level depth test, and no FPS or VRAM measurements yet.
+- `examples/gpu_compute_1m` (Bend side) was not built in this change because the Bend 2.0.41 compiler was not available; its C side is covered by `make gpu-3d-test`.
 - Bend 2.0.41 is run in Linux CI; Windows uses WSL for Bend tests and proofs.
