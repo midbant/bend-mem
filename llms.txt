@@ -67,6 +67,7 @@ Windows uses `VirtualAlloc`/`VirtualFree`; POSIX uses `mmap`/`munmap`. The handl
 
 ## Commands
 
+- `make bflux-tests`: headless CPU BFlux tests (grid, collisions, raycast, invalid args).
 - `make test`: native tests, Bend tests, math proof checker, ECS test (`test_ecs`), and ECS example build/run (`example-ecs`); requires Bend 2.0.41.
 - `make bench`: default particle benchmark.
 - `BEND_MEM_BENCH_50M=1 make bench`: include the large case.
@@ -85,5 +86,6 @@ Windows uses `VirtualAlloc`/`VirtualFree`; POSIX uses `mmap`/`munmap`. The handl
 - Snapshot/rewind restoration in `gfx_ecs_demo` is currently verified without crashes, not via pixel-by-pixel GPU buffer diffing.
 - `clang` emits a non-fatal `-Wmacro-redefined` warning for `_GNU_SOURCE`.
 - Formal proofs cover only the pure `math_mem` functions and stated laws; they do not prove ECS, C FFI, or operating-system behavior.
+- BFlux (`native/bflux.{h,c}`) is CPU-only: spatial hash grid, sphere/plane/AABB/capsule particle collision, and sphere/plane/AABB raycast. GPU BFlux (OpenGL/Vulkan) is not implemented yet; raycast does not support capsules.
 - ECS behavior is checked by `tests/test_ecs.bend`, the `example-ecs` integration run, and CI.
 - Windows requires WSL for Bend 2; Bend itself is run in Linux CI.

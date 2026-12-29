@@ -8,7 +8,7 @@ NATIVE_LIBS ?= -lpthread -lm
 APP_CFLAGS ?= -ffunction-sections -fdata-sections
 APP_LDFLAGS ?= -Wl,--gc-sections -s
 
-.PHONY: all clean test mcp-test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k gpu-compute-1m gpu-1m-test shaders particle-codec-test ui-demo ui-demo-vk
+.PHONY: all clean test mcp-test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k gpu-compute-1m gpu-1m-test shaders particle-codec-test bflux-tests ui-demo ui-demo-vk
 
 all: build/mem_sys.o build/mem_handle.o build/ecs.o
 
@@ -173,7 +173,7 @@ gpu-compute-1m: build/gpu_compute_1m_vk
 example-gfx: build/gfx_ecs_demo
 	./build/gfx_ecs_demo
 
-test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec mcp-test
+test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec bflux-tests mcp-test
 	test "$(shell $(BEND) version)" = "bend 2.0.41"
 	$(BEND) tests/test_math.bend
 	$(BEND) PROOF.bend
@@ -214,6 +214,12 @@ build/test_particle_codec: tests/test_particle_codec.c native/particle_codec.c n
 
 particle-codec-test: build/test_particle_codec
 	./build/test_particle_codec
+
+build/test_bflux: tests/test_bflux.c native/bflux.c native/bflux.h | build
+	$(CC) $(CFLAGS) -I native tests/test_bflux.c native/bflux.c -lm -o $@
+
+bflux-tests: build/test_bflux
+	./build/test_bflux
 
 mcp-test:
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s tools/mcp -p "test_*.py"
