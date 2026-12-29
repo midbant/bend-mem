@@ -78,6 +78,19 @@ The formal `LAWS`/`PROOF` suite covers only the pure mathematical core in `src/m
 
 The proof suite is checked with **Bend 2.0.41** using `bend PROOF.bend`. The normal Bend proof checker accepts these exact laws. Bend 2.0.41's optional `--verdict` kernel currently reports `out of fuel` on the `checked_add` proof because of the U32 maximum constant; this release does not claim independent kernel verification. The laws do not prove ECS behavior, C FFI behavior, pointer validity, allocator correctness, operating-system calls, or physical memory availability. ECS, C FFI, and OS-facing behavior are checked with unit/integration tests and CI; they are not formally proven.
 
+## Graphics backends
+
+The `gfx` API has two backends:
+
+- **Vulkan** (`native/gfx_vk.c`, the main path for compute, particles, and 3D).
+- **OpenGL fallback** (`native/gfx_gl.c`, window, UI, and 2D only: no compute and no particle buffers).
+
+`native/gfx_select.c` picks one at start. Before the window is created, `io_glfw_init_auto` runs a light Vulkan probe (a hidden test window, an instance, a surface, and a device with swapchain plus graphics and compute on a present-capable family; no logical device or swapchain). If the probe passes, the window is created for Vulkan (`GLFW_NO_API`); otherwise for OpenGL. `gfx_init` then uses the backend that matches the window. A Vulkan window whose Vulkan init fails returns the error; the fallback cannot take over, because the window has no OpenGL context.
+
+Select a backend explicitly with `--gfx=auto|vk|fallback` on the command line (Linux, read from `/proc/self/cmdline`) or with the `BEND_GFX` environment variable (the command line wins). `vk` fails when Vulkan is unavailable; `fallback` fails on a Vulkan window. The active backend is printed to stderr as `gfx backend: …`.
+
+Only one backend is active per process. The Bend demos still import their backend directly (`src/gfx_vk.bend` or `src/gfx.bend`); the dispatcher is used by C builds through `native/io_glfw_auto.c` and `native/gfx_select.c`.
+
 ## Build and verification
 
 - `make test`: native tests, Bend unit tests, the math proof checker, ECS tests (`test_ecs`), and the `example-ecs` build-and-run target (requires Bend 2.0.41).
@@ -85,6 +98,8 @@ The proof suite is checked with **Bend 2.0.41** using `bend PROOF.bend`. The nor
 - `make ui-demo-vk`: build and run the same UI over the existing Vulkan overlay path (requires GLFW, Vulkan, and Bend 2.0.41). `make core` and `make io` remain free of graphics dependencies.
 - `make gpu-3d-test`: headless check of the 3D points path (1M particles, depth, camera, and the legacy 2D path) on a Vulkan device. It needs a display (for example `xvfb-run -a`) and a Vulkan ICD such as lavapipe. Add `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` to run with the validation layer. The target does not run in `make test`.
 - `make test` also runs `build/test_camera3d`, the orbit and free camera math test (pure C, no GPU).
+- `make gfx-fallback`: build the Vulkan-free fallback binary (`build/test_gfx_fallback`, OpenGL only, no `libvulkan` link). Needs GLFW and OpenGL.
+- `make gfx-auto-test`: run the UI check on the auto dispatcher (Vulkan when available) and on the fallback. Needs a display (for example `xvfb-run -a make gfx-auto-test`) and an OpenGL driver; the Vulkan case also needs a Vulkan ICD such as lavapipe.
 - `make bench`: run the 100,000- and 1,000,000-particle allocation cases.
 - `BEND_MEM_BENCH_50M=1 make bench`: additionally run the 50,000,000-particle case.
 - `build.bat`: run native checks and the Bend suite through WSL.
