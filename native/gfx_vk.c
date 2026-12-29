@@ -1824,15 +1824,6 @@ Term gfx_draw_instanced_run(Env env, Term *args, IoWork *work)
 }
 static void __attribute__((constructor)) gfx_draw_instanced_use(void) { uint32_t id = CID(draw_instanced); if (id != UINT32_MAX) io_eff(id, gfx_draw_instanced_run); }
 
-#ifndef CID____src_gfx_vk_create_points_pipeline
-#define CID____src_gfx_vk_create_points_pipeline UINT32_MAX
-#endif
-#ifndef CID____src_gfx_vk_set_orbit_camera
-#define CID____src_gfx_vk_set_orbit_camera UINT32_MAX
-#endif
-#ifndef CID____src_gfx_vk_draw_points
-#define CID____src_gfx_vk_draw_points UINT32_MAX
-#endif
 Term gfx_create_points_pipeline_run(Env env, Term *args, IoWork *work)
 {
     uint64_t vs_length = 0, fs_length = 0;
@@ -1849,7 +1840,9 @@ Term gfx_create_points_pipeline_run(Env env, Term *args, IoWork *work)
     free(fs);
     return vk_result(env, work, pipeline, code);
 }
+#if CID(create_points_pipeline)
 static void __attribute__((constructor)) gfx_create_points_pipeline_use(void) { uint32_t id = CID(create_points_pipeline); if (id != UINT32_MAX) io_eff(id, gfx_create_points_pipeline_run); }
+#endif
 Term gfx_set_orbit_camera_run(Env env, Term *args, IoWork *work)
 {
     float values[3];
@@ -1860,13 +1853,17 @@ Term gfx_set_orbit_camera_run(Env env, Term *args, IoWork *work)
     int code = gfx_set_orbit_camera((uint32_t)args[0], values[0], values[1], values[2]);
     return vk_result(env, work, 0, code);
 }
+#if CID(set_orbit_camera)
 static void __attribute__((constructor)) gfx_set_orbit_camera_use(void) { uint32_t id = CID(set_orbit_camera); if (id != UINT32_MAX) io_eff(id, gfx_set_orbit_camera_run); }
+#endif
 Term gfx_draw_points_run(Env env, Term *args, IoWork *work)
 {
     int code = gfx_draw_points((uint32_t)args[0], (uint32_t)args[1], (uint32_t)args[2], (uint32_t)args[3]);
     return vk_result(env, work, 0, code);
 }
+#if CID(draw_points)
 static void __attribute__((constructor)) gfx_draw_points_use(void) { uint32_t id = CID(draw_points); if (id != UINT32_MAX) io_eff(id, gfx_draw_points_run); }
+#endif
 Term gfx_end_frame_run(Env env, Term *args, IoWork *work)
 {
     int code = gfx_end_frame((uint32_t)args[0]);
