@@ -5,6 +5,7 @@ type BufferKind is Data:
   BufferF32{}
   BufferVec3{}
   BufferMat4{}
+  BufferUVec2{}
 
 def create(kind: BufferKind, count: U32) -> IO(Result<&1, &1, U32 & String, U32>):
   import "./buffer.c"

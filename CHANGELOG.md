@@ -11,6 +11,11 @@ and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.
 
 - Prepare the 2.0 public name migration from bend-mem to bend-SDK without
   changing the GitHub repository slug or existing native C identifiers.
+- v2.0 scope is up to 1,000,000 particles (8-byte `uvec2`). 100M–200M particles,
+  `vkCmdDrawIndirect`, frames-in-flight, and compressed 800 MB–1.6 GB snapshots move to v2.1+.
+  UI redesign, the AI panel, and the `ui_inspector` demo are deferred to the final v2.0 polish.
+- `examples/gpu_compute_1m` now draws its particles as 3D points with an orbit camera
+  instead of the 64-byte instanced path.
 
 ### Deprecated
 
@@ -24,12 +29,20 @@ and this project adheres to Semantic Versioning (https://semver.org/spec/v2.0.0.
 - GLSL compute passes for 1M particles in `examples/gpu_compute_1m/particles_1m.comp` (`PARTICLE_PASS_INIT` / `PARTICLE_PASS_STEP`), workgroup size 256.
 - Headless Vulkan parity test `tests/test_gpu_compute_1m.c` (`make gpu-1m-test`), comparing the GPU result with the CPU reference over 1M particles.
 - GPU limit checks in `native/gpu_limits.h`: VRAM budget at 80% of the largest device-local heap, `maxStorageBufferRange`, `minStorageBufferOffsetAlignment`, `maxComputeWorkGroupSize` (256), and dispatch group limits in all three axes. Enforced in `native/gfx_vk.c`.
-- `src/particles.bend` constants, exported through `src/lib.bend`; `gpu-compute-1m` example scaffold.
+- `src/particles.bend` constants, exported through `src/lib.bend`; `gpu-compute-1m` example.
 - CI validates shaders with `glslangValidator` (`make shaders`) and runs the 1M parity test on lavapipe.
+- 3D points path in `native/gfx_vk.c`: depth attachment (D32_SFLOAT) in the render pass, `gfx_create_points_pipeline` with vertex pulling from a storage buffer (`POINT_LIST`, view-projection push constant), `gfx_draw_points`, and `gfx_set_orbit_camera` / `gfx_set_free_camera`.
+- Camera math in `native/camera3d.{c,h}` (perspective with Vulkan depth 0..1 and Y-down NDC, look-at, orbit and free view-projection), with `tests/test_camera3d.c` in `make test`.
+- Shaders `examples/gpu_compute_1m/points_1m.vert` and `points_1m.frag`.
+- Headless 3D check `tests/test_gfx_3d_vk.c` (`make gpu-3d-test`): 1M points with depth, a free-camera frame, a resize that rebuilds the swapchain, and the legacy 2D instanced path. Validated on lavapipe with `VK_LAYER_KHRONOS_validation`: 0 errors, 0 warnings.
+- Bend bindings `create_points_pipeline`, `set_orbit_camera`, and `draw_points` in `src/gfx_vk.bend`.
 
 ### Fixed
 
 - `native/io_glfw.c` and `native/gpu_snapshot.c`: `#ifdef CID(name)` replaced by `#if CID(name)` so `make io-glfw` builds with `-Werror`; Bend's CID rewriting is unchanged.
+- `gfx_bind_instance_buffer` rejected the 8-byte particle stride, so `examples/gpu_compute_1m` failed at startup. 8-byte instances now stay device-resident.
+- The 8-byte particle buffer was overwritten each frame by a stale host copy, discarding compute results. The per-frame host upload now runs only for 64-byte instances.
+- Swapchain recreation on resize now rebuilds the depth target and the points pipeline together with the render pass.
 
 ## [1.1.0]
 
