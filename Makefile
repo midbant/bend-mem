@@ -1,13 +1,14 @@
 CC = clang
 CFLAGS ?= -std=c11 -Wall -Wextra -Werror -O2
 BEND ?= bend
+PYTHON ?= python3
 BEND_CFLAGS ?= -std=c11 -O2
 GLSLANG ?= glslangValidator
 NATIVE_LIBS ?= -lpthread -lm
 APP_CFLAGS ?= -ffunction-sections -fdata-sections
 APP_LDFLAGS ?= -Wl,--gc-sections -s
 
-.PHONY: all clean test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k gpu-compute-1m gpu-1m-test shaders particle-codec-test ui-demo ui-demo-vk
+.PHONY: all clean test mcp-test bench app example-ecs example-gfx core io ecs full io-glfw gfx-gl gfx-vk gpu-compute-100k gpu-compute-1m gpu-1m-test shaders particle-codec-test ui-demo ui-demo-vk
 
 all: build/mem_sys.o build/mem_handle.o build/ecs.o
 
@@ -172,7 +173,7 @@ gpu-compute-1m: build/gpu_compute_1m_vk
 example-gfx: build/gfx_ecs_demo
 	./build/gfx_ecs_demo
 
-test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec
+test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec mcp-test
 	test "$(shell $(BEND) version)" = "bend 2.0.41"
 	$(BEND) tests/test_math.bend
 	$(BEND) PROOF.bend
@@ -213,6 +214,9 @@ build/test_particle_codec: tests/test_particle_codec.c native/particle_codec.c n
 
 particle-codec-test: build/test_particle_codec
 	./build/test_particle_codec
+
+mcp-test:
+	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s tools/mcp -p "test_*.py"
 
 build/particles_bench: examples/particles_bench.bend src/buffer.bend src/buffer.c native/mem_handle.c native/mem_sys.c | build
 	$(BEND) examples/particles_bench.bend -o build/particles_bench.c
