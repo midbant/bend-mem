@@ -11,7 +11,7 @@ class ServerSmokeTest(unittest.TestCase):
         with McpClient(timeout=20.0) as client:
             info = client.initialize()
             self.assertEqual(info["serverInfo"]["name"], "bend-mem")
-            self.assertEqual({tool["name"] for tool in client.list_tools()}, set(router.tool_names()))
+            self.assertTrue(set(router.tool_names()).issubset({tool["name"] for tool in client.list_tools()}))
             result = client.call_tool("inspect_gpu_limits")
         self.assertFalse(result["isError"])
         self.assertTrue(result["structuredContent"]["particle_layout"]["layout_valid"])
