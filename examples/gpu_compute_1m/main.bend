@@ -52,7 +52,7 @@ def main() -> IO(Unit):
   do IO<Unit>:
     +window: U32 <- IO.try(U32, Io.init_vk(1280, 720, 0))
     +arena: U32 <- IO.try(U32, Arena.create(65536))
-    +particles: U32 <- IO.try(U32, Buffer.create(Buffer.BufferU32{}, Particles.particle_words()))
+    +particles: U32 <- IO.try(U32, Buffer.create(Buffer.BufferUVec2{}, Particles.particle_count()))
     +graph: U32 <- IO.try(U32, Buffer.create(Buffer.BufferF32{}, 64))
     Unit <- init_graph(False{}, 0, graph)
     +gfx: U32 <- IO.try(U32, Gfx.init(window))
