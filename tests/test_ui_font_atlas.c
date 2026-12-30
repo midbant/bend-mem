@@ -30,7 +30,7 @@ int main(void)
     uint32_t text_height = 0u;
     assert(bend_ui_font_atlas_measure_text("Bend", &text_width, &text_height) == 0);
     assert(text_width == 32u && text_height == 8u);
-    assert(bend_ui_font_atlas_measure_text("Bend\\nUI", &text_width, &text_height) == 0);
+    assert(bend_ui_font_atlas_measure_text("Bend\nUI", &text_width, &text_height) == 0);
     assert(text_width == 32u && text_height == 16u);
     assert(bend_ui_font_atlas_measure_text("", &text_width, &text_height) == 0);
     assert(text_width == 0u && text_height == 8u);
