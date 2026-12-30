@@ -6,6 +6,15 @@ def init(window: U32) -> IO(Result<&1, &1, U32 & String, U32>):
 def init_with_gfx(window: U32, gfx: U32) -> IO(Result<&1, &1, U32 & String, U32>):
   import "../native/ui.c"
 
+def set_font(ui: U32, path: String, pixel_size: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
+  import "../native/ui.c"
+
+def measure_text_width(ui: U32, value: String) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/ui.c"
+
+def measure_text_height(ui: U32, value: String) -> IO(Result<&1, &1, U32 & String, U32>):
+  import "../native/ui.c"
+
 def begin(ui: U32) -> IO(Result<&1, &1, U32 & String, Unit>):
   import "../native/ui.c"
 
