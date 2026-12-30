@@ -870,7 +870,7 @@ int ui_tab(uint32_t handle, float x, float y, float width, float height,
     code = ui_add_rect(ui, x, y, width, height, color);
     if (!code)
         code = ui_emit_text(ui, x + 8.0f, y + (height - 16.0f) * 0.5f,
-                            label, active ? ui->theme.text : ui->theme.panel_header_TEXT);
+                            label, active ? ui->theme.text : ui->theme.text_muted);
     if (!code && (active || clicked))
         code = ui_add_rect(ui, x + 6.0f, y + height - 2.0f,
                            width - 12.0f, 2.0f, ui->theme.accent);
