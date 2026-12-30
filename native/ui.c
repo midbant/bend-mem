@@ -620,6 +620,71 @@ int ui_get_theme(uint32_t handle, BendUiTheme *out_theme)
     return 0;
 }
 
+int ui_set_font(uint32_t handle, const char *path, uint32_t pixel_size)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    BendUiFont next;
+    memset(&next, 0, sizeof(next));
+    code = bend_ui_font_load(&next, path, pixel_size);
+    if (code)
+        return code;
+    bend_ui_font_unload(&ui->font);
+    ui->font = next;
+    ui->needs_redraw = 1u;
+    return 0;
+}
+
+int ui_measure_text(uint32_t handle, const char *text, uint32_t *out_width,
+                    uint32_t *out_height)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    if (!text || !out_width || !out_height)
+        return EINVAL;
+    uint32_t line_width = 0u;
+    uint32_t max_width = 0u;
+    uint32_t line_count = 1u;
+    for (size_t i = 0u; text[i] != '\0'; ++i) {
+        if (text[i] == '\n') {
+            if (line_width > max_width)
+                max_width = line_width;
+            line_width = 0u;
+            if (line_count == UINT32_MAX)
+                return EOVERFLOW;
+            ++line_count;
+            continue;
+        }
+        uint32_t advance = 0u;
+        if (ui->font.loaded) {
+            const BendUiFontGlyph *glyph =
+                bend_ui_font_get_glyph(&ui->font, (unsigned char)text[i]);
+            if (!glyph)
+                return EIO;
+            advance = glyph->advance;
+        } else {
+            advance = BEND_UI_FONT_ATLAS_GLYPH_ADVANCE * (uint32_t)UI_TEXT_SCALE;
+        }
+        if (line_width > UINT32_MAX - advance)
+            return EOVERFLOW;
+        line_width += advance;
+    }
+    if (line_width > max_width)
+        max_width = line_width;
+    uint32_t line_height = ui->font.loaded
+        ? ui->font.line_height
+        : BEND_UI_FONT_ATLAS_LINE_HEIGHT * (uint32_t)UI_TEXT_SCALE;
+    if (line_height == 0u || line_count > UINT32_MAX / line_height)
+        return EOVERFLOW;
+    *out_width = max_width;
+    *out_height = line_count * line_height;
+    return 0;
+}
+
 int ui_init(uint32_t window, uint32_t *out_ui)
 {
     return ui_init_backend(window, 0u, out_ui);
@@ -1453,6 +1518,7 @@ int ui_shutdown(uint32_t handle)
         return code;
     if (bend_mem_handle_free(ui->command_memory) != BEND_MEM_OK)
         return EIO;
+    bend_ui_font_unload(&ui->font);
     uint32_t generation = ui->generation;
     int retired = generation == UI_GENERATION_MAX;
     memset(ui, 0, sizeof(*ui));
@@ -1763,6 +1829,15 @@ int ui_inspector(uint32_t handle, float x, float y)
 #ifndef CID____src_ui_init_with_gfx
 #define CID____src_ui_init_with_gfx UINT32_MAX
 #endif
+#ifndef CID____src_ui_set_font
+#define CID____src_ui_set_font UINT32_MAX
+#endif
+#ifndef CID____src_ui_measure_text_width
+#define CID____src_ui_measure_text_width UINT32_MAX
+#endif
+#ifndef CID____src_ui_measure_text_height
+#define CID____src_ui_measure_text_height UINT32_MAX
+#endif
 #ifndef CID____src_ui_wait_events
 #define CID____src_ui_wait_events UINT32_MAX
 #endif
@@ -1834,6 +1909,51 @@ static void __attribute__((constructor)) ui_init_with_gfx_use(void)
     uint32_t id = CID(init_with_gfx);
     if (id != UINT32_MAX)
         io_eff(id, ui_init_with_gfx_run);
+}
+
+Term ui_set_font_run(Env env, Term *args, IoWork *work)
+{
+    char *path = ui_term_string(env, args[1]);
+    int code = path ? ui_set_font((uint32_t)args[0], path, (uint32_t)args[2]) : EINVAL;
+    return ui_result(env, work, term_pak(CID(Unit), 0u), code);
+}
+static void __attribute__((constructor)) ui_set_font_use(void)
+{
+    uint32_t id = CID(set_font);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_set_font_run);
+}
+
+static Term ui_measure_text_component(Env env, Term *args, IoWork *work, int height)
+{
+    char *text = ui_term_string(env, args[1]);
+    uint32_t width_value = 0u;
+    uint32_t height_value = 0u;
+    int code = text ? ui_measure_text((uint32_t)args[0], text,
+                                      &width_value, &height_value) : EINVAL;
+    return ui_result(env, work, (Term)(height ? height_value : width_value), code);
+}
+
+Term ui_measure_text_width_run(Env env, Term *args, IoWork *work)
+{
+    return ui_measure_text_component(env, args, work, 0);
+}
+static void __attribute__((constructor)) ui_measure_text_width_use(void)
+{
+    uint32_t id = CID(measure_text_width);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_measure_text_width_run);
+}
+
+Term ui_measure_text_height_run(Env env, Term *args, IoWork *work)
+{
+    return ui_measure_text_component(env, args, work, 1);
+}
+static void __attribute__((constructor)) ui_measure_text_height_use(void)
+{
+    uint32_t id = CID(measure_text_height);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_measure_text_height_run);
 }
 
 Term ui_begin_run(Env env, Term *args, IoWork *work)
