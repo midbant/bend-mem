@@ -386,9 +386,9 @@ def build_app(target: str, runner: Optional[Runner] = None) -> dict:
     }
 
 
-_C_UI_FUNCTION = re.compile(r"^int\\s+(ui_[A-Za-z0-9_]+)\\s*\\(", re.MULTILINE)
-_BEND_UI_FUNCTION = re.compile(r"^def\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\(", re.MULTILINE)
-_UI_STYLE = re.compile(r"^\\s*(BEND_UI_TEXT_[A-Z]+)\\s*=\\s*(\\d+)", re.MULTILINE)
+_C_UI_FUNCTION = re.compile(r"^int\s+(ui_[A-Za-z0-9_]+)\s*\(", re.MULTILINE)
+_BEND_UI_FUNCTION = re.compile(r"^def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", re.MULTILINE)
+_UI_STYLE = re.compile(r"^\s*(BEND_UI_TEXT_[A-Z]+)\s*=\s*(\d+)", re.MULTILINE)
 
 
 def inspect_ui_api(root: Path = REPO_ROOT) -> dict:
