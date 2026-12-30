@@ -59,7 +59,7 @@ jobs:
       - name: Install Vulkan build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libglfw3-dev libvulkan-dev glslang-tools mesa-vulkan-drivers
+          sudo apt-get install -y libglfw3-dev libvulkan-dev glslang-tools mesa-vulkan-drivers libfreetype-dev fonts-dejavu-core
       - name: Build and test project
         run: BEND="$HOME/.bend/bin/bend" make test
       - name: Build immediate mode UI demos (OpenGL and Vulkan)
