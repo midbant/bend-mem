@@ -1,7 +1,7 @@
 #include "ui.h"
 
 #include "gfx.h"
-#include "gfx_font8x8.h"
+#include "ui_font_atlas.h"
 #include "io_glfw_bridge.h"
 #include "mem_handle.h"
 #include "ui_io_bridge.h"
@@ -70,6 +70,7 @@ typedef struct UiLayout {
 
 typedef struct UiContext {
     BendUiTheme theme;
+    BendUiFontAtlas font_atlas;
     uint32_t window;
     uint32_t gfx;
     uint32_t generation;
@@ -327,7 +328,7 @@ static int ui_draw(UiContext *ui)
                     continue;
                 }
                 for (uint32_t row = 0u; row < 8u && code == 0; ++row) {
-                    uint8_t bits = gfx_font8x8_glyph_row(ch, row);
+                    uint8_t bits = bend_ui_font_atlas_glyph_row(&ui->font_atlas, ch, row);
                     for (uint32_t col = 0u; col < 8u && code == 0;) {
                         if ((bits & (1u << (7u - col))) == 0u) {
                             ++col;
@@ -535,6 +536,7 @@ static int ui_init_backend(uint32_t window, uint32_t backend_gfx, uint32_t *out_
         ui->width = 960.0f;
         ui->height = 640.0f;
         ui->theme = bend_ui_theme_default();
+        bend_ui_font_atlas_init(&ui->font_atlas);
         ui->needs_redraw = 1u;
         ui->active = 1;
         *out_ui = (ui->generation << 8) | (i + 1u);
