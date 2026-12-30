@@ -137,7 +137,7 @@ build/ui_demo: examples/ui_demo.bend src/ui.bend native/ui.c native/ui_theme.c n
 ui-demo: build/ui_demo
 	./build/ui_demo
 
-build/ui_demo_vk: examples/ui_demo_vk.bend examples/ui_demo.bend src/ui.bend native/ui.c native/ui_theme.c native/ui_theme.h native/ui_font_atlas.h native/ui.h native/ui_io_bridge.h native/gfx_font8x8.h src/io.bend src/gfx_vk.bend native/gfx_vk.c native/camera3d.c native/camera3d.h native/gfx.h native/io_glfw.c native/io_glfw_bridge.h native/io_bus.c native/io_bus.h src/arena.bend src/arena.c src/buffer.bend src/buffer.c native/mem_handle.c native/mem_sys.c | build
+build/ui_demo_vk: examples/ui_demo_vk.bend examples/ui_demo.bend src/ui.bend native/ui.c native/ui_theme.c native/ui_font_freetype.c native/ui_font_freetype.h native/ui_theme.h native/ui_font_atlas.h native/ui.h native/ui_io_bridge.h native/gfx_font8x8.h src/io.bend src/gfx_vk.bend native/gfx_vk.c native/camera3d.c native/camera3d.h native/gfx.h native/io_glfw.c native/io_glfw_bridge.h native/io_bus.c native/io_bus.h src/arena.bend src/arena.c src/buffer.bend src/buffer.c native/mem_handle.c native/mem_sys.c | build
 	$(BEND) examples/ui_demo_vk.bend -o build/ui_demo_vk.c
 	$(CC) $(BEND_CFLAGS) $(FREETYPE_CFLAGS) -I native build/ui_demo_vk.c native/ui_theme.c native/ui_font_freetype.c native/camera3d.c native/io_bus.c native/mem_handle.c native/mem_sys.c $(FREETYPE_LIBS) -lglfw -lvulkan -ldl -lpthread -lm -o $@
 
