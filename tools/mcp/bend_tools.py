@@ -386,6 +386,37 @@ def build_app(target: str, runner: Optional[Runner] = None) -> dict:
     }
 
 
+_C_UI_FUNCTION = re.compile(r"^int\\s+(ui_[A-Za-z0-9_]+)\\s*\\(", re.MULTILINE)
+_BEND_UI_FUNCTION = re.compile(r"^def\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\(", re.MULTILINE)
+_UI_STYLE = re.compile(r"^\\s*(BEND_UI_TEXT_[A-Z]+)\\s*=\\s*(\\d+)", re.MULTILINE)
+
+
+def inspect_ui_api(root: Path = REPO_ROOT) -> dict:
+    root = root.resolve()
+    header = _inside(root, "native/ui.h")
+    bend_api = _inside(root, "src/ui.bend")
+    if not header.is_file() or not bend_api.is_file():
+        raise ToolError("UI API sources are missing: expected native/ui.h and src/ui.bend")
+    header_text = header.read_text(encoding="utf-8", errors="replace")
+    bend_text = bend_api.read_text(encoding="utf-8", errors="replace")
+    c_functions = sorted(set(_C_UI_FUNCTION.findall(header_text)))
+    bend_functions = sorted(set(_BEND_UI_FUNCTION.findall(bend_text)))
+    styles = [{"name": name, "value": int(value)} for name, value in _UI_STYLE.findall(header_text)]
+    return {
+        "sources": ["native/ui.h", "src/ui.bend"],
+        "c_functions": c_functions,
+        "bend_functions": bend_functions,
+        "text_styles": styles,
+        "counts": {
+            "c_functions": len(c_functions),
+            "bend_functions": len(bend_functions),
+            "text_styles": len(styles),
+        },
+        "control_status": "api_discovery_only",
+        "control_note": "This tool describes the current UI API. It does not mutate the running editor; runtime control requires an authenticated editor bridge.",
+    }
+
+
 NO_ARGUMENTS = {"type": "object", "properties": {}, "additionalProperties": False}
 
 
@@ -397,6 +428,10 @@ class Tool:
 
 
 TOOLS = {
+    "inspect_ui_api": Tool(
+        "Inspect the public UI Engine API from native/ui.h and src/ui.bend, including available C/Bend functions and text styles. Read-only; does not control a running editor.",
+        inspect_ui_api,
+    ),
     "run_tests": Tool(
         "Run `make test` (Bend tests, native tests, PROOF, MCP unit tests). Returns status, exit code, and tail of stdout/stderr.",
         run_tests,
