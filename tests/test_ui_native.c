@@ -165,6 +165,17 @@ int main(void)
     test_input.mouse_x = 50.0f;
     test_input.mouse_y = 50.0f;
     assert(ui_init(1u, &ui) == 0);
+    uint32_t text_width = 0u;
+    uint32_t text_height = 0u;
+    assert(ui_measure_text(ui, "Bend\nUI", &text_width, &text_height) == 0);
+    assert(text_width > 0u && text_height >= 32u);
+    assert(ui_set_font(ui, "/missing/bend-ui-font.ttf", 20u) == ENOENT);
+    assert(ui_measure_text(ui, "Bend\nUI", &text_width, &text_height) == 0);
+    assert(text_width > 0u && text_height >= 32u);
+    assert(ui_set_font(ui, "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 24u) == 0);
+    assert(ui_measure_text(ui, "Bend\nUI", &text_width, &text_height) == 0);
+    assert(text_width > 0u && text_height >= 48u);
+    assert(ui_measure_text(ui, NULL, &text_width, &text_height) == EINVAL);
     assert(ui_begin(ui) == 0);
     assert(ui_button(ui, 40.0f, 40.0f, 100.0f, 32.0f, "Click", &clicked) == 0);
     assert(clicked == 0u);
