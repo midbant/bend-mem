@@ -62,8 +62,10 @@ jobs:
           sudo apt-get install -y libglfw3-dev libvulkan-dev glslang-tools mesa-vulkan-drivers
       - name: Build and test project
         run: BEND="$HOME/.bend/bin/bend" make test
-      - name: Build immediate mode UI demo
-        run: BEND="$HOME/.bend/bin/bend" make build/ui_demo
+      - name: Build immediate mode UI demos (OpenGL and Vulkan)
+        run: |
+          BEND="$HOME/.bend/bin/bend" make build/ui_demo
+          BEND="$HOME/.bend/bin/bend" make build/ui_demo_vk
       - name: Build Vulkan backend
         run: BEND="$HOME/.bend/bin/bend" make gfx-vk
       - name: Build GPU Compute 100k showcase
