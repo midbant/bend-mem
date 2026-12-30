@@ -209,7 +209,7 @@ static int ui_released(const UiContext *ui)
 }
 
 static int ui_push_command(UiContext *ui, BendUiCommandType type,
-                           BendUiRect bounds, float thickness, uint32_t rgba,
+                           BendUiRect bounds, float thickness, float font_scale, uint32_t rgba,
                            const char *text)
 {
     BendUiRect clip = ui_current_clip(ui);
@@ -233,6 +233,7 @@ static int ui_push_command(UiContext *ui, BendUiCommandType type,
     command->bounds = bounds;
     command->clip = clip;
     command->thickness = thickness;
+    command->font_scale = font_scale;
     command->rgba = rgba;
     if (text)
         (void)snprintf(command->text, sizeof(command->text), "%s", text);
@@ -249,7 +250,7 @@ static int ui_add_rect(UiContext *ui, float x, float y, float width, float heigh
         width <= 0.0f || height <= 0.0f)
         return 0;
     return ui_push_command(ui, BEND_UI_FILLED_RECT,
-                           (BendUiRect){ x, y, width, height }, 0.0f, rgba, NULL);
+                           (BendUiRect){ x, y, width, height }, 0.0f, 1.0f, rgba, NULL);
 }
 
 static int ui_add_outline(UiContext *ui, float x, float y, float width, float height,
@@ -260,15 +261,41 @@ static int ui_add_outline(UiContext *ui, float x, float y, float width, float he
         thickness <= 0.0f)
         return 0;
     return ui_push_command(ui, BEND_UI_RECT_OUTLINE,
-                           (BendUiRect){ x, y, width, height }, thickness, rgba, NULL);
+                           (BendUiRect){ x, y, width, height }, thickness, 1.0f, rgba, NULL);
+}
+
+static int ui_emit_text_scaled(UiContext *ui, float x, float y, const char *text,
+                                 float scale, uint32_t rgba)
+{
+    if (!text || !isfinite(x) || !isfinite(y) || !isfinite(scale) ||
+        scale <= 0.0f)
+        return EINVAL;
+    return ui_push_command(ui, BEND_UI_TEXT,
+                           (BendUiRect){ x, y, 0.0f, 0.0f }, 0.0f, scale, rgba, text);
 }
 
 static int ui_emit_text(UiContext *ui, float x, float y, const char *text, uint32_t rgba)
 {
-    if (!text || !isfinite(x) || !isfinite(y))
-        return EINVAL;
-    return ui_push_command(ui, BEND_UI_TEXT,
-                           (BendUiRect){ x, y, 0.0f, 0.0f }, 0.0f, rgba, text);
+    return ui_emit_text_scaled(ui, x, y, text, 1.0f, rgba);
+}
+
+static float ui_text_style_size(const UiContext *ui, BendUiTextStyle style)
+{
+    switch (style) {
+    case BEND_UI_TEXT_CAPTION: return ui->theme.font_size_small;
+    case BEND_UI_TEXT_BODY: return ui->theme.font_size_body;
+    case BEND_UI_TEXT_HEADING: return ui->theme.font_size_heading;
+    case BEND_UI_TEXT_TITLE: return ui->theme.font_size_title;
+    case BEND_UI_TEXT_CODE: return ui->theme.font_size_code;
+    default: return 0.0f;
+    }
+}
+
+static float ui_text_style_scale(const UiContext *ui, BendUiTextStyle style)
+{
+    float size = ui_text_style_size(ui, style);
+    float base = ui->font.loaded ? (float)ui->font.pixel_size : 16.0f;
+    return size > 0.0f && base > 0.0f ? size / base : 0.0f;
 }
 
 static uint32_t ui_clicked(UiContext *ui, const char *label, float x, float y,
@@ -320,14 +347,15 @@ static int ui_draw(UiContext *ui)
     for (uint32_t i = 0u; i < ui->command_count && code == 0; ++i) {
         const BendUiCommand *command = &ui->commands[i];
         if (command->type == BEND_UI_TEXT) {
+            float scale = command->font_scale > 0.0f ? command->font_scale : 1.0f;
             if (ui->font.loaded) {
                 float cursor_x = command->bounds.x;
-                float baseline = command->bounds.y + (float)ui->font.ascender;
+                float baseline = command->bounds.y + (float)ui->font.ascender * scale;
                 for (size_t j = 0u; command->text[j] != '\0' && code == 0; ++j) {
                     unsigned char ch = (unsigned char)command->text[j];
                     if (ch == '\n') {
                         cursor_x = command->bounds.x;
-                        baseline += (float)ui->font.line_height;
+                        baseline += (float)ui->font.line_height * scale;
                         continue;
                     }
                     const BendUiFontGlyph *glyph = bend_ui_font_get_glyph(&ui->font, ch);
@@ -347,10 +375,10 @@ static int ui_draw(UiContext *ui)
                                                           glyph->y + row) == coverage)
                                 ++run_end;
                             BendUiRect pixel = {
-                                cursor_x + (float)glyph->bearing_x + (float)col,
-                                baseline - (float)glyph->bearing_y + (float)row,
-                                (float)(run_end - col),
-                                1.0f
+                                cursor_x + ((float)glyph->bearing_x + (float)col) * scale,
+                                baseline + ((float)row - (float)glyph->bearing_y) * scale,
+                                (float)(run_end - col) * scale,
+                                scale
                             };
                             pixel = ui_intersect(pixel, command->clip);
                             if (pixel.width > 0.0f && pixel.height > 0.0f) {
@@ -363,7 +391,7 @@ static int ui_draw(UiContext *ui)
                             col = run_end;
                         }
                     }
-                    cursor_x += (float)glyph->advance;
+                    cursor_x += (float)glyph->advance * scale;
                 }
             } else {
                 float cursor_x = command->bounds.x;
@@ -372,7 +400,7 @@ static int ui_draw(UiContext *ui)
                     unsigned char ch = (unsigned char)command->text[j];
                     if (ch == '\n') {
                         cursor_x = command->bounds.x;
-                        cursor_y += (float)BEND_UI_FONT_ATLAS_LINE_HEIGHT * UI_TEXT_SCALE;
+                        cursor_y += (float)BEND_UI_FONT_ATLAS_LINE_HEIGHT * UI_TEXT_SCALE * scale;
                         continue;
                     }
                     for (uint32_t row = 0u; row < 8u && code == 0; ++row) {
@@ -386,10 +414,10 @@ static int ui_draw(UiContext *ui)
                             while (run_end < 8u && (bits & (1u << (7u - run_end))) != 0u)
                                 ++run_end;
                             BendUiRect pixel = {
-                                cursor_x + (float)col * UI_TEXT_SCALE,
-                                cursor_y + (float)row * UI_TEXT_SCALE,
-                                (float)(run_end - col) * UI_TEXT_SCALE,
-                                UI_TEXT_SCALE
+                                cursor_x + (float)col * UI_TEXT_SCALE * scale,
+                                cursor_y + (float)row * UI_TEXT_SCALE * scale,
+                                (float)(run_end - col) * UI_TEXT_SCALE * scale,
+                                UI_TEXT_SCALE * scale
                             };
                             pixel = ui_intersect(pixel, command->clip);
                             if (pixel.width > 0.0f && pixel.height > 0.0f)
@@ -399,7 +427,7 @@ static int ui_draw(UiContext *ui)
                             col = run_end;
                         }
                     }
-                    cursor_x += (float)bend_ui_font_atlas_glyph_advance(ch) * UI_TEXT_SCALE;
+                    cursor_x += (float)bend_ui_font_atlas_glyph_advance(ch) * UI_TEXT_SCALE * scale;
                 }
             }
         } else if (command->type == BEND_UI_FILLED_RECT &&
@@ -685,6 +713,46 @@ int ui_measure_text(uint32_t handle, const char *text, uint32_t *out_width,
     return 0;
 }
 
+int ui_text_styled(uint32_t handle, float x, float y, const char *value,
+                    BendUiTextStyle style, uint32_t rgba)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    float scale = ui_text_style_scale(ui, style);
+    if (scale <= 0.0f || scale > 8.0f)
+        return EINVAL;
+    return ui_emit_text_scaled(ui, x, y, value, scale, rgba);
+}
+
+int ui_measure_text_styled(uint32_t handle, const char *value, BendUiTextStyle style,
+                           uint32_t *out_width, uint32_t *out_height)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    if (!value || !out_width || !out_height)
+        return EINVAL;
+    float scale = ui_text_style_scale(ui, style);
+    if (scale <= 0.0f || scale > 8.0f)
+        return EINVAL;
+    uint32_t width = 0u;
+    uint32_t height = 0u;
+    code = ui_measure_text(handle, value, &width, &height);
+    if (code)
+        return code;
+    double scaled_width = ceil((double)width * (double)scale);
+    double scaled_height = ceil((double)height * (double)scale);
+    if (scaled_width > (double)UINT32_MAX || scaled_height > (double)UINT32_MAX)
+        return EOVERFLOW;
+    *out_width = (uint32_t)scaled_width;
+    *out_height = (uint32_t)scaled_height;
+    return 0;
+}
+
+
 int ui_init(uint32_t window, uint32_t *out_ui)
 {
     return ui_init_backend(window, 0u, out_ui);
@@ -771,7 +839,7 @@ int ui_line(uint32_t handle, float x1, float y1, float x2, float y2, uint32_t rg
         return E2BIG;
     return ui_push_command(ui, BEND_UI_LINE,
                            (BendUiRect){ x1, y1, x2 - x1, y2 - y1 },
-                           1.0f, rgba, NULL);
+                           1.0f, 1.0f, rgba, NULL);
 }
 
 int ui_glyph(uint32_t handle, float x, float y, uint32_t codepoint, uint32_t rgba)
@@ -1817,6 +1885,15 @@ int ui_inspector(uint32_t handle, float x, float y)
 #ifndef CID____src_ui_text
 #define CID____src_ui_text UINT32_MAX
 #endif
+#ifndef CID____src_ui_text_styled
+#define CID____src_ui_text_styled UINT32_MAX
+#endif
+#ifndef CID____src_ui_measure_text_styled_width
+#define CID____src_ui_measure_text_styled_width UINT32_MAX
+#endif
+#ifndef CID____src_ui_measure_text_styled_height
+#define CID____src_ui_measure_text_styled_height UINT32_MAX
+#endif
 #ifndef CID____src_ui_viewport
 #define CID____src_ui_viewport UINT32_MAX
 #endif
@@ -2037,6 +2114,57 @@ static void __attribute__((constructor)) ui_text_use(void)
     uint32_t id = CID(text);
     if (id != UINT32_MAX)
         io_eff(id, ui_text_run);
+}
+
+Term ui_text_styled_run(Env env, Term *args, IoWork *work)
+{
+    char *value = ui_term_string(env, args[3]);
+    int code = value ? ui_text_styled((uint32_t)args[0], ui_term_f32(args[1]),
+                                      ui_term_f32(args[2]), value,
+                                      (BendUiTextStyle)args[4], (uint32_t)args[5])
+                     : ENOMEM;
+    free(value);
+    return ui_result(env, work, term_pak(CID(Unit), 0u), code);
+}
+static void __attribute__((constructor)) ui_text_styled_use(void)
+{
+    uint32_t id = CID(text_styled);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_text_styled_run);
+}
+
+static Term ui_measure_text_styled_component(Env env, Term *args, IoWork *work,
+                                             int height)
+{
+    char *value = ui_term_string(env, args[1]);
+    uint32_t width_value = 0u;
+    uint32_t height_value = 0u;
+    int code = value ? ui_measure_text_styled((uint32_t)args[0], value,
+                                               (BendUiTextStyle)args[2],
+                                               &width_value, &height_value)
+                     : ENOMEM;
+    free(value);
+    return ui_result(env, work, (Term)(height ? height_value : width_value), code);
+}
+Term ui_measure_text_styled_width_run(Env env, Term *args, IoWork *work)
+{
+    return ui_measure_text_styled_component(env, args, work, 0);
+}
+static void __attribute__((constructor)) ui_measure_text_styled_width_use(void)
+{
+    uint32_t id = CID(measure_text_styled_width);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_measure_text_styled_width_run);
+}
+Term ui_measure_text_styled_height_run(Env env, Term *args, IoWork *work)
+{
+    return ui_measure_text_styled_component(env, args, work, 1);
+}
+static void __attribute__((constructor)) ui_measure_text_styled_height_use(void)
+{
+    uint32_t id = CID(measure_text_styled_height);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_measure_text_styled_height_run);
 }
 
 Term ui_button_run(Env env, Term *args, IoWork *work)
