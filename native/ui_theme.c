@@ -34,6 +34,7 @@ BendUiTheme bend_ui_theme_default(void)
         .toolbar_height = 36.0f,
         .panel_header_height = 26.0f,
         .font_size_small = 11.0f,
+        .font_size_code = 12.0f,
         .font_size_body = 13.0f,
         .font_size_heading = 16.0f,
         .font_size_title = 20.0f
@@ -58,6 +59,7 @@ int bend_ui_theme_validate(const BendUiTheme *theme)
         theme->toolbar_height,
         theme->panel_header_height,
         theme->font_size_small,
+        theme->font_size_code,
         theme->font_size_body,
         theme->font_size_heading,
         theme->font_size_title
@@ -75,7 +77,8 @@ int bend_ui_theme_validate(const BendUiTheme *theme)
            theme->spacing_sm <= theme->spacing_md &&
            theme->spacing_md <= theme->spacing_lg &&
            theme->font_size_small > 0.0f &&
-           theme->font_size_small <= theme->font_size_body &&
+           theme->font_size_small <= theme->font_size_code &&
+           theme->font_size_code <= theme->font_size_body &&
            theme->font_size_body <= theme->font_size_heading &&
            theme->font_size_heading <= theme->font_size_title &&
            theme->control_height > 0.0f &&
