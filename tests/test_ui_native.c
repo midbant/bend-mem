@@ -303,7 +303,7 @@ int main(void)
     assert(ui_command_count(external_ui, &cmd_count) == 0 && cmd_count == 5u);
     assert(ui_get_command(external_ui, 0u, &cmd) == 0);
     assert(cmd.type == BEND_UI_TEXT && strcmp(cmd.text, "VAL: DEADBEEF") == 0);
-    assert(cmd.font_scale > 0.49f && cmd.font_scale < 0.51f);
+    assert(cmd.font_scale > 0.74f && cmd.font_scale < 0.76f);
     assert(ui_get_command(external_ui, 1u, &cmd) == 0);
     assert(cmd.type == BEND_UI_TEXT && strcmp(cmd.text, "0000002A") == 0);
     assert(ui_get_command(external_ui, 2u, &cmd) == 0);
@@ -320,7 +320,7 @@ int main(void)
     assert(ui_command_count(external_ui, &cmd_count) == 0 && cmd_count == 1u);
     assert(ui_get_command(external_ui, 0u, &cmd) == 0);
     assert(strcmp(cmd.text, "build: ready") == 0);
-    assert(cmd.font_scale > 0.49f && cmd.font_scale < 0.51f);
+    assert(cmd.font_scale > 0.74f && cmd.font_scale < 0.76f);
     assert(ui_end(external_ui) == 0);
 
     assert(ui_begin(external_ui) == 0);
