@@ -36,6 +36,7 @@ typedef struct BendUiTheme {
     float toolbar_height;
     float panel_header_height;
     float font_size_small;
+    float font_size_code;
     float font_size_body;
     float font_size_heading;
     float font_size_title;
