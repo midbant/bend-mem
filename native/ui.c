@@ -274,9 +274,12 @@ static int ui_emit_text_scaled(UiContext *ui, float x, float y, const char *text
                            (BendUiRect){ x, y, 0.0f, 0.0f }, 0.0f, scale, rgba, text);
 }
 
+static float ui_text_style_scale(const UiContext *ui, BendUiTextStyle style);
+
 static int ui_emit_text(UiContext *ui, float x, float y, const char *text, uint32_t rgba)
 {
-    return ui_emit_text_scaled(ui, x, y, text, 1.0f, rgba);
+    return ui_emit_text_scaled(ui, x, y, text,
+                               ui_text_style_scale(ui, BEND_UI_TEXT_BODY), rgba);
 }
 
 static float ui_text_style_size(const UiContext *ui, BendUiTextStyle style)
@@ -1789,7 +1792,9 @@ int ui_inspector(uint32_t handle, float x, float y)
         mem_cap = 0u;
     }
 
-    code = ui_emit_text(ui, x, y, "INSPECTOR", ui->theme.text);
+    code = ui_emit_text_scaled(ui, x, y, "INSPECTOR",
+                               ui_text_style_scale(ui, BEND_UI_TEXT_HEADING),
+                               ui->theme.text);
     if (!code)
         code = ui_hex_u32(handle, x, y + 24.0f, "MEM",
                           (uint32_t)(ui->command_memory & 0xFFFFFFFFu),
