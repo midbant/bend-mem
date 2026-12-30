@@ -176,6 +176,22 @@ int main(void)
     assert(ui_measure_text(ui, "Bend\nUI", &text_width, &text_height) == 0);
     assert(text_width > 0u && text_height >= 48u);
     assert(ui_measure_text(ui, NULL, &text_width, &text_height) == EINVAL);
+    assert(ui_measure_text_styled(ui, "Bend", BEND_UI_TEXT_CAPTION,
+                                  &text_width, &text_height) == 0);
+    uint32_t caption_width = text_width;
+    assert(ui_measure_text_styled(ui, "Bend", BEND_UI_TEXT_TITLE,
+                                  &text_width, &text_height) == 0);
+    assert(text_width > caption_width);
+    assert(ui_measure_text_styled(ui, "Bend", (BendUiTextStyle)99,
+                                  &text_width, &text_height) == EINVAL);
+    assert(ui_begin(ui) == 0);
+    assert(ui_text_styled(ui, 8.0f, 8.0f, "Typography", BEND_UI_TEXT_HEADING,
+                          0xFFFFFFFFu) == 0);
+    assert(ui_command_count(ui, &text_width) == 0 && text_width == 1u);
+    BendUiCommand styled_command;
+    assert(ui_get_command(ui, 0u, &styled_command) == 0);
+    assert(styled_command.type == BEND_UI_TEXT && styled_command.font_scale > 1.0f);
+    assert(ui_end(ui) == 0);
     assert(ui_begin(ui) == 0);
     assert(ui_button(ui, 40.0f, 40.0f, 100.0f, 32.0f, "Click", &clicked) == 0);
     assert(clicked == 0u);
