@@ -225,12 +225,12 @@ class RepoToolTests(unittest.TestCase):
     def test_inspect_ui_api_reads_public_headers(self):
         (self.root / "native").mkdir()
         (self.root / "native" / "ui.h").write_text(
-            "typedef enum BendUiTextStyle { BEND_UI_TEXT_BODY = 1 } BendUiTextStyle;\\n"
-            "int ui_init(uint32_t window, uint32_t *out_ui);\\n", encoding="utf-8"
+            "typedef enum BendUiTextStyle { BEND_UI_TEXT_BODY = 1 } BendUiTextStyle;\n"
+            "int ui_init(uint32_t window, uint32_t *out_ui);\n", encoding="utf-8"
         )
         (self.root / "src" / "ui.bend").write_text(
-            "def init(window: U32):\\n  import \"../native/ui.c\"\\n"
-            "def set_font(ui: U32):\\n  import \"../native/ui.c\"\\n", encoding="utf-8"
+            "def init(window: U32):\n  import \"../native/ui.c\"\n"
+            "def set_font(ui: U32):\n  import \"../native/ui.c\"\n", encoding="utf-8"
         )
         data = bend_tools.inspect_ui_api(root=self.root)
         self.assertEqual(data["c_functions"], ["ui_init"])
