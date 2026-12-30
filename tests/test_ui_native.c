@@ -165,6 +165,34 @@ int main(void)
     test_input.mouse_x = 50.0f;
     test_input.mouse_y = 50.0f;
     assert(ui_init(1u, &ui) == 0);
+    float split = 100.0f;
+    test_input.mouse_x = 102.0f;
+    test_input.mouse_y = 80.0f;
+    test_input.mouse_pressed = 1u;
+    test_input.mouse_buttons = 1u;
+    assert(ui_begin(ui) == 0);
+    assert(ui_splitter(ui, 1u, 100.0f, 60.0f, 6.0f, 100.0f, 1u,
+                       100.0f, 80.0f, 200.0f, &split) == 0);
+    assert(split == 100.0f);
+    assert(ui_end(ui) == 0);
+    test_input.mouse_pressed = 0u;
+    test_input.mouse_x = 142.0f;
+    assert(ui_begin(ui) == 0);
+    assert(ui_splitter(ui, 1u, 100.0f, 60.0f, 6.0f, 100.0f, 1u,
+                       100.0f, 80.0f, 200.0f, &split) == 0);
+    assert(split == 140.0f);
+    assert(ui_end(ui) == 0);
+    test_input.mouse_buttons = 0u;
+    test_input.mouse_released = 1u;
+    assert(ui_begin(ui) == 0);
+    assert(ui_splitter(ui, 1u, split, 60.0f, 6.0f, 100.0f, 1u,
+                       100.0f, 80.0f, 200.0f, &split) == 0);
+    assert(split == 140.0f);
+    assert(ui_end(ui) == 0);
+    test_input.mouse_released = 0u;
+    test_input.mouse_x = 50.0f;
+    test_input.mouse_y = 50.0f;
+
     uint32_t text_width = 0u;
     uint32_t text_height = 0u;
     assert(ui_measure_text(ui, "Bend\nUI", &text_width, &text_height) == 0);
