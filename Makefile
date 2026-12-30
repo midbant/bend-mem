@@ -1,5 +1,7 @@
 CC = clang
 CFLAGS ?= -std=c11 -Wall -Wextra -Werror -O2
+FREETYPE_CFLAGS ?= $(shell pkg-config --cflags freetype2)
+FREETYPE_LIBS ?= $(shell pkg-config --libs freetype2)
 BEND ?= bend
 PYTHON ?= python3
 BEND_CFLAGS ?= -std=c11 -O2
@@ -85,8 +87,11 @@ build/test_ui_theme: tests/test_ui_theme.c native/ui_theme.c native/ui_theme.h |
 build/test_ui_font_atlas: tests/test_ui_font_atlas.c native/ui_font_atlas.h native/gfx_font8x8.h | build
 	$(CC) $(CFLAGS) -I native tests/test_ui_font_atlas.c -o $@
 
-build/test_ui_native: tests/test_ui_native.c native/ui.c native/ui_theme.c native/ui.h native/ui_theme.h native/ui_io_bridge.h native/gfx.h native/ui_font_atlas.h native/gfx_font8x8.h native/io_glfw_bridge.h native/mem_handle.c native/mem_sys.c | build
-	$(CC) $(CFLAGS) -I native tests/test_ui_native.c native/ui.c native/ui_theme.c native/mem_handle.c native/mem_sys.c -lm -o $@
+build/test_ui_font_freetype: tests/test_ui_font_freetype.c native/ui_font_freetype.c native/ui_font_freetype.h | build
+	$(CC) $(CFLAGS) $(FREETYPE_CFLAGS) -I native tests/test_ui_font_freetype.c native/ui_font_freetype.c $(FREETYPE_LIBS) -o $@
+
+build/test_ui_native: tests/test_ui_native.c native/ui.c native/ui_theme.c native/ui_font_freetype.c native/ui_font_freetype.h native/ui.h native/ui_theme.h native/ui_io_bridge.h native/gfx.h native/ui_font_atlas.h native/gfx_font8x8.h native/io_glfw_bridge.h native/mem_handle.c native/mem_sys.c | build
+	$(CC) $(CFLAGS) $(FREETYPE_CFLAGS) -I native tests/test_ui_native.c native/ui.c native/ui_theme.c native/ui_font_freetype.c native/mem_handle.c native/mem_sys.c $(FREETYPE_LIBS) -lm -o $@
 
 build/io_glfw.o: native/io_glfw.c native/io_bus.h | build
 	$(CC) $(CFLAGS) -I native -c native/io_glfw.c -o $@
@@ -106,13 +111,13 @@ io-glfw: build/io_glfw.o build/io_bus.o
 
 # Backend selection: Vulkan when the window was created for Vulkan, otherwise the OpenGL fallback.
 # gfx-fallback is a Vulkan-free binary (BEND_GFX_NO_VULKAN); gfx-auto-test links both backends.
-GFX_UI_SRC = tests/test_gfx_auto.c native/gfx_select.c native/io_glfw_auto.c native/bend_io_stubs.c native/ui.c native/ui_theme.c native/ui.h native/ui_theme.h native/gfx.h native/gfx_font8x8.h native/mem_handle.c native/mem_sys.c
+GFX_UI_SRC = tests/test_gfx_auto.c native/gfx_select.c native/io_glfw_auto.c native/bend_io_stubs.c native/ui.c native/ui_theme.c native/ui_font_freetype.c native/ui_font_freetype.h native/ui.h native/ui_theme.h native/gfx.h native/gfx_font8x8.h native/mem_handle.c native/mem_sys.c
 
 build/test_gfx_auto: $(GFX_UI_SRC) native/gfx_backend_vk.c native/gfx_backend_gl.c native/gfx_backend_rename.h native/gfx_vk.c native/gfx_gl.c native/gfx_select.h native/camera3d.c native/camera3d.h | build
-	$(CC) $(CFLAGS) -I native tests/test_gfx_auto.c native/gfx_select.c native/io_glfw_auto.c native/gfx_backend_vk.c native/gfx_backend_gl.c native/bend_io_stubs.c native/ui.c native/ui_theme.c native/camera3d.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -lGL -ldl -lpthread -lm -o $@
+	$(CC) $(CFLAGS) $(FREETYPE_CFLAGS) -I native tests/test_gfx_auto.c native/gfx_select.c native/io_glfw_auto.c native/gfx_backend_vk.c native/gfx_backend_gl.c native/bend_io_stubs.c native/ui.c native/ui_theme.c native/ui_font_freetype.c native/camera3d.c native/mem_handle.c native/mem_sys.c $(FREETYPE_LIBS) -lglfw -lvulkan -lGL -ldl -lpthread -lm -o $@
 
 build/test_gfx_fallback: $(GFX_UI_SRC) native/gfx_backend_gl.c native/gfx_backend_rename.h native/gfx_gl.c native/gfx_select.h | build
-	$(CC) $(CFLAGS) -DBEND_GFX_NO_VULKAN -I native tests/test_gfx_auto.c native/gfx_select.c native/io_glfw_auto.c native/gfx_backend_gl.c native/bend_io_stubs.c native/ui.c native/ui_theme.c native/mem_handle.c native/mem_sys.c -lglfw -lGL -ldl -lpthread -lm -o $@
+	$(CC) $(CFLAGS) $(FREETYPE_CFLAGS) -DBEND_GFX_NO_VULKAN -I native tests/test_gfx_auto.c native/gfx_select.c native/io_glfw_auto.c native/gfx_backend_gl.c native/bend_io_stubs.c native/ui.c native/ui_theme.c native/ui_font_freetype.c native/mem_handle.c native/mem_sys.c $(FREETYPE_LIBS) -lglfw -lGL -ldl -lpthread -lm -o $@
 
 gfx-fallback: build/test_gfx_fallback
 
@@ -125,16 +130,16 @@ gfx-auto-test: build/test_gfx_auto build/test_gfx_fallback
 build/ui_gfx_gl.o: native/gfx_gl.c native/gfx_gl_api.h native/gfx.h native/buffer_bridge.h native/io_glfw_bridge.h | build
 	$(CC) $(CFLAGS) -DBEND_GFX_GL_NO_BEND_FFI -I native -c native/gfx_gl.c -o $@
 
-build/ui_demo: examples/ui_demo.bend src/ui.bend native/ui.c native/ui_theme.c native/ui_theme.h native/ui_font_atlas.h native/ui.h native/ui_io_bridge.h src/io.bend src/arena.bend src/arena.c src/buffer.bend src/buffer.c native/io_glfw.c native/io_bus.c native/io_bus.h native/io_glfw_bridge.h native/gfx_font8x8.h native/mem_handle.c native/mem_sys.c build/ui_gfx_gl.o | build
+build/ui_demo: examples/ui_demo.bend src/ui.bend native/ui.c native/ui_theme.c native/ui_font_freetype.c native/ui_font_freetype.h native/ui_theme.h native/ui_font_atlas.h native/ui.h native/ui_io_bridge.h src/io.bend src/arena.bend src/arena.c src/buffer.bend src/buffer.c native/io_glfw.c native/io_bus.c native/io_bus.h native/io_glfw_bridge.h native/gfx_font8x8.h native/mem_handle.c native/mem_sys.c build/ui_gfx_gl.o | build
 	$(BEND) examples/ui_demo.bend -o build/ui_demo.c
-	$(CC) $(BEND_CFLAGS) -I native build/ui_demo.c build/ui_gfx_gl.o native/ui_theme.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lGL -ldl -lpthread -lm -o $@
+	$(CC) $(BEND_CFLAGS) $(FREETYPE_CFLAGS) -I native build/ui_demo.c build/ui_gfx_gl.o native/ui_theme.c native/ui_font_freetype.c native/io_bus.c native/mem_handle.c native/mem_sys.c $(FREETYPE_LIBS) -lglfw -lGL -ldl -lpthread -lm -o $@
 
 ui-demo: build/ui_demo
 	./build/ui_demo
 
 build/ui_demo_vk: examples/ui_demo_vk.bend examples/ui_demo.bend src/ui.bend native/ui.c native/ui_theme.c native/ui_theme.h native/ui_font_atlas.h native/ui.h native/ui_io_bridge.h native/gfx_font8x8.h src/io.bend src/gfx_vk.bend native/gfx_vk.c native/camera3d.c native/camera3d.h native/gfx.h native/io_glfw.c native/io_glfw_bridge.h native/io_bus.c native/io_bus.h src/arena.bend src/arena.c src/buffer.bend src/buffer.c native/mem_handle.c native/mem_sys.c | build
 	$(BEND) examples/ui_demo_vk.bend -o build/ui_demo_vk.c
-	$(CC) $(BEND_CFLAGS) -I native build/ui_demo_vk.c native/ui_theme.c native/camera3d.c native/io_bus.c native/mem_handle.c native/mem_sys.c -lglfw -lvulkan -ldl -lpthread -lm -o $@
+	$(CC) $(BEND_CFLAGS) $(FREETYPE_CFLAGS) -I native build/ui_demo_vk.c native/ui_theme.c native/ui_font_freetype.c native/camera3d.c native/io_bus.c native/mem_handle.c native/mem_sys.c $(FREETYPE_LIBS) -lglfw -lvulkan -ldl -lpthread -lm -o $@
 
 ui-demo-vk: build/ui_demo_vk
 	./build/ui_demo_vk
@@ -213,7 +218,7 @@ gpu-compute-1m: build/gpu_compute_1m_vk
 example-gfx: build/gfx_ecs_demo
 	./build/gfx_ecs_demo
 
-test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_ui_theme build/test_ui_font_atlas build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec build/test_camera3d bflux-tests mcp-test ai-chat-test
+test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_native build/test_ui_theme build/test_ui_font_atlas build/test_ui_font_freetype build/test_io_bin_native build/test_io_bin_api build/test_core_api build/test_io_ring build/test_mem build/test_arena build/test_pool build/test_buffer build/test_ecs build/test_particle_codec build/test_camera3d bflux-tests mcp-test ai-chat-test
 	test "$(shell $(BEND) version)" = "bend 2.0.41"
 	$(BEND) tests/test_math.bend
 	$(BEND) PROOF.bend
@@ -223,6 +228,7 @@ test: all build/test_handle build/test_sys build/test_io_headless build/test_ui_
 	./build/test_ui_native
 	./build/test_ui_theme
 	./build/test_ui_font_atlas
+	./build/test_ui_font_freetype
 	./build/test_io_bin_native
 	./build/test_io_bin_api
 	./build/test_core_api
