@@ -134,3 +134,6 @@ def layout_input_text(ui: U32, width: F32, height: F32, label: String, value: St
 
 def input_text_draft_byte(ui: U32, index: U32) -> IO(Result<&1, &1, U32 & String, U32>):
   import "../native/ui.c"
+
+def splitter(ui: U32, key: U32, x: F32, y: F32, width: F32, height: F32, vertical: U32, initial: F32, minimum: F32, maximum: F32) -> IO(Result<&1, &1, U32 & String, F32>):
+  import "../native/ui.c"
