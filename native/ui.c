@@ -69,6 +69,14 @@ typedef struct UiLayout {
     uint32_t same_line;
 } UiLayout;
 
+typedef struct UiSplitterState {
+    uint32_t id;
+    float value;
+    float drag_offset;
+    int used;
+    int dragging;
+} UiSplitterState;
+
 typedef struct UiContext {
     BendUiTheme theme;
     BendUiFontAtlas font_atlas;
@@ -115,6 +123,7 @@ typedef struct UiContext {
     BendUiCommand *commands;
     BendUiRect clips[UI_CLIP_CAPACITY];
     UiLayout layouts[UI_LAYOUT_CAPACITY];
+    UiSplitterState splitters[16];
     char logs[UI_LOG_CAPACITY][UI_LOG_LENGTH];
     IoUiInput input;
     int active;
@@ -905,6 +914,82 @@ int ui_panel_end(uint32_t handle)
     UiContext *ui = NULL;
     int code = ui_lookup(handle, &ui);
     return code ? code : ui_pop_layout(ui);
+}
+
+int ui_splitter(uint32_t handle, uint32_t key, float x, float y,
+                float width, float height, uint32_t vertical, float initial,
+                float minimum, float maximum, float *out_value)
+{
+    UiContext *ui = NULL;
+    if (!out_value || key == 0u || !isfinite(x) || !isfinite(y) ||
+        !isfinite(width) || !isfinite(height) || !isfinite(initial) ||
+        !isfinite(minimum) || !isfinite(maximum) || width <= 0.0f ||
+        height <= 0.0f || maximum < minimum)
+        return EINVAL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    UiSplitterState *state = NULL;
+    UiSplitterState *available = NULL;
+    for (size_t i = 0u; i < sizeof(ui->splitters) / sizeof(ui->splitters[0]); ++i) {
+        if (ui->splitters[i].used && ui->splitters[i].id == key) {
+            state = &ui->splitters[i];
+            break;
+        }
+        if (!ui->splitters[i].used && !available)
+            available = &ui->splitters[i];
+    }
+    if (!state) {
+        if (!available)
+            return ENOSPC;
+        state = available;
+        state->id = key;
+        state->value = initial;
+        state->used = 1;
+    }
+    if (state->value < minimum)
+        state->value = minimum;
+    if (state->value > maximum)
+        state->value = maximum;
+
+    BendUiRect bounds = { x, y, width, height };
+    int hovered = ui_point_in_rect(ui->mouse_x, ui->mouse_y, bounds) &&
+                  ui_point_in_rect(ui->mouse_x, ui->mouse_y, ui_current_clip(ui)) &&
+                  !ui_point_in_rect(ui->mouse_x, ui->mouse_y, ui->overlay_block);
+    uint32_t id = 2166136261u;
+    id = ui_hash_bytes(id, &key, sizeof(key));
+    if (id == 0u)
+        id = 1u;
+    if (hovered)
+        ui->hovered_id = id;
+    if (hovered && ui_pressed(ui)) {
+        state->drag_offset = (vertical != 0u ? ui->mouse_x : ui->mouse_y) -
+                             state->value;
+        state->dragging = 1;
+        ui->capture_id = id;
+        ui->active_id = id;
+    }
+    if (ui->capture_id == id && state->dragging) {
+        if ((ui->input.mouse_buttons & 1u) != 0u) {
+            state->value = (vertical != 0u ? ui->mouse_x : ui->mouse_y) -
+                           state->drag_offset;
+            if (state->value < minimum)
+                state->value = minimum;
+            if (state->value > maximum)
+                state->value = maximum;
+            ui->needs_redraw = 1u;
+        }
+        if (ui_released(ui)) {
+            state->dragging = 0;
+            ui->capture_id = 0u;
+            ui->active_id = 0u;
+        }
+    }
+    uint32_t color = state->dragging ? ui->theme.accent :
+                     (hovered ? ui->theme.surface_hover : ui->theme.border);
+    code = ui_add_rect(ui, x, y, width, height, color);
+    *out_value = state->value;
+    return code;
 }
 
 int ui_viewport(uint32_t handle, float x, float y, float width, float height)
@@ -1906,6 +1991,9 @@ int ui_inspector(uint32_t handle, float x, float y)
 #ifndef CID____src_ui_viewport
 #define CID____src_ui_viewport UINT32_MAX
 #endif
+#ifndef CID____src_ui_splitter
+#define CID____src_ui_splitter UINT32_MAX
+#endif
 #ifndef CID____src_ui_inspector
 #define CID____src_ui_inspector UINT32_MAX
 #endif
@@ -2092,6 +2180,23 @@ static void __attribute__((constructor)) ui_panel_end_use(void)
     uint32_t id = CID(panel_end);
     if (id != UINT32_MAX)
         io_eff(id, ui_panel_end_run);
+}
+
+Term ui_splitter_run(Env env, Term *args, IoWork *work)
+{
+    float value = ui_term_f32(args[7]);
+    int code = ui_splitter((uint32_t)args[0], (uint32_t)args[1],
+                           ui_term_f32(args[2]), ui_term_f32(args[3]),
+                           ui_term_f32(args[4]), ui_term_f32(args[5]),
+                           (uint32_t)args[6], value, ui_term_f32(args[8]),
+                           ui_term_f32(args[9]), &value);
+    return ui_result(env, work, ui_f32_term(value), code);
+}
+static void __attribute__((constructor)) ui_splitter_use(void)
+{
+    uint32_t id = CID(splitter);
+    if (id != UINT32_MAX)
+        io_eff(id, ui_splitter_run);
 }
 
 Term ui_viewport_run(Env env, Term *args, IoWork *work)
