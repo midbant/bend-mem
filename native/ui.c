@@ -45,16 +45,6 @@ extern char *io_cstr(Env env, Term value, uint64_t *out_length);
 #define UI_GENERATION_MAX (UINT32_MAX >> 8)
 #define UI_TEXT_SCALE 2.0f
 
-#define UI_COLOR_TEXT 0xFFFFFFFFu
-#define UI_COLOR_PANEL 0x202833E8u
-#define UI_COLOR_BORDER 0x526070FFu
-#define UI_COLOR_BUTTON 0x354354FFu
-#define UI_COLOR_HOVER 0x49617CFFu
-#define UI_COLOR_ACTIVE 0x244E78FFu
-#define UI_COLOR_ACCENT 0x53B7F5FFu
-#define UI_COLOR_LIST 0x1E2630FFu
-#define UI_COLOR_TAB 0x3A4A5CFFu
-#define UI_COLOR_TAB_TEXT 0xE6EDF3FFu
 
 enum {
     UI_KEY_ESCAPE = 1u << 0,
@@ -79,6 +69,7 @@ typedef struct UiLayout {
 } UiLayout;
 
 typedef struct UiContext {
+    BendUiTheme theme;
     uint32_t window;
     uint32_t gfx;
     uint32_t generation;
@@ -307,15 +298,20 @@ static uint32_t ui_widget_color(UiContext *ui, const char *label,
     if (hovered)
         ui->hovered_id = id;
     if (ui->active_id == id)
-        return UI_COLOR_ACTIVE;
+        return ui->theme.surface_active;
     if (ui->hovered_id == id)
-        return UI_COLOR_HOVER;
-    return UI_COLOR_BUTTON;
+        return ui->theme.surface_hover;
+    return ui->theme.surface;
 }
 
 static int ui_draw(UiContext *ui)
 {
-    int code = gfx_begin_frame(ui->gfx, 0.055f, 0.065f, 0.08f, 1.0f);
+    uint32_t bg = ui->theme.window_bg;
+    int code = gfx_begin_frame(ui->gfx,
+                               (float)((bg >> 24) & 0xFFu) / 255.0f,
+                               (float)((bg >> 16) & 0xFFu) / 255.0f,
+                               (float)((bg >> 8) & 0xFFu) / 255.0f,
+                               (float)(bg & 0xFFu) / 255.0f);
     if (code)
         return code;
     for (uint32_t i = 0u; i < ui->command_count && code == 0; ++i) {
@@ -538,12 +534,38 @@ static int ui_init_backend(uint32_t window, uint32_t backend_gfx, uint32_t *out_
         ui->commands = commands;
         ui->width = 960.0f;
         ui->height = 640.0f;
+        ui->theme = bend_ui_theme_default();
         ui->needs_redraw = 1u;
         ui->active = 1;
         *out_ui = (ui->generation << 8) | (i + 1u);
         return 0;
     }
     return ENOSPC;
+}
+
+int ui_set_theme(uint32_t handle, const BendUiTheme *theme)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    if (!bend_ui_theme_validate(theme))
+        return EINVAL;
+    ui->theme = *theme;
+    ui->needs_redraw = 1u;
+    return 0;
+}
+
+int ui_get_theme(uint32_t handle, BendUiTheme *out_theme)
+{
+    UiContext *ui = NULL;
+    int code = ui_lookup(handle, &ui);
+    if (code)
+        return code;
+    if (!out_theme)
+        return EINVAL;
+    *out_theme = ui->theme;
+    return 0;
 }
 
 int ui_init(uint32_t window, uint32_t *out_ui)
@@ -705,7 +727,7 @@ int ui_viewport(uint32_t handle, float x, float y, float width, float height)
         return code;
     code = ui_add_rect(ui, x, y, width, height, 0x141B24FFu);
     if (!code)
-        code = ui_add_outline(ui, x, y, width, height, 1.0f, UI_COLOR_BORDER);
+        code = ui_add_outline(ui, x, y, width, height, 1.0f, ui->theme.border);
     return code;
 }
 
@@ -729,10 +751,10 @@ int ui_button(uint32_t handle, float x, float y, float width, float height,
     uint32_t color = ui_widget_color(ui, label, x, y, width, height);
     code = ui_add_rect(ui, x, y, width, height, color);
     if (!code)
-        code = ui_add_outline(ui, x, y, width, height, 1.0f, UI_COLOR_BORDER);
+        code = ui_add_outline(ui, x, y, width, height, 1.0f, ui->theme.border);
     if (!code)
         code = ui_emit_text(ui, x + 10.0f, y + (height - 16.0f) * 0.5f,
-                            label, UI_COLOR_TEXT);
+                            label, ui->theme.text);
     if (!code)
         *out_clicked = ui_clicked(ui, label, x, y, width, height);
     return code;
@@ -754,11 +776,11 @@ int ui_checkbox(uint32_t handle, float x, float y, const char *label,
     code = ui_add_rect(ui, x, y + 2.0f, 20.0f, 20.0f, color);
     if (!code)
         code = ui_add_outline(ui, x, y + 2.0f, 20.0f, 20.0f, 1.0f,
-                              UI_COLOR_BORDER);
+                              ui->theme.border);
     if (!code && *out_checked)
-        code = ui_add_rect(ui, x + 5.0f, y + 7.0f, 10.0f, 10.0f, UI_COLOR_ACCENT);
+        code = ui_add_rect(ui, x + 5.0f, y + 7.0f, 10.0f, 10.0f, ui->theme.accent);
     if (!code)
-        code = ui_emit_text(ui, x + 28.0f, y + 4.0f, label, UI_COLOR_TEXT);
+        code = ui_emit_text(ui, x + 28.0f, y + 4.0f, label, ui->theme.text);
     return code;
 }
 
@@ -799,14 +821,14 @@ int ui_slider_f32(uint32_t handle, float x, float y, float width, float height,
         ui->capture_id = 0u;
         ui->active_id = 0u;
     }
-    uint32_t color = ui->active_id == id ? UI_COLOR_ACTIVE :
-                     (hovered ? UI_COLOR_HOVER : UI_COLOR_BUTTON);
+    uint32_t color = ui->active_id == id ? ui->theme.surface_active :
+                     (hovered ? ui->theme.surface_hover : ui->theme.surface);
     float ratio = (*out_value - minimum) / (maximum - minimum);
     code = ui_add_rect(ui, x, y, width, height, color);
     if (!code)
-        code = ui_add_rect(ui, x, y, width * ratio, height, UI_COLOR_ACCENT);
+        code = ui_add_rect(ui, x, y, width * ratio, height, ui->theme.accent);
     if (!code)
-        code = ui_add_outline(ui, x, y, width, height, 1.0f, UI_COLOR_BORDER);
+        code = ui_add_outline(ui, x, y, width, height, 1.0f, ui->theme.border);
     return code;
 }
 
@@ -823,11 +845,11 @@ int ui_progress_bar(uint32_t handle, float x, float y, float width, float height
         value = 0.0f;
     if (value > 1.0f)
         value = 1.0f;
-    code = ui_add_rect(ui, x, y, width, height, UI_COLOR_BUTTON);
+    code = ui_add_rect(ui, x, y, width, height, ui->theme.surface);
     if (!code)
-        code = ui_add_rect(ui, x, y, width * value, height, UI_COLOR_ACCENT);
+        code = ui_add_rect(ui, x, y, width * value, height, ui->theme.accent);
     if (!code)
-        code = ui_add_outline(ui, x, y, width, height, 1.0f, UI_COLOR_BORDER);
+        code = ui_add_outline(ui, x, y, width, height, 1.0f, ui->theme.border);
     return code;
 }
 
@@ -843,15 +865,15 @@ int ui_tab(uint32_t handle, float x, float y, float width, float height,
         return code;
     uint32_t clicked = ui_clicked(ui, label, x, y, width, height);
     uint32_t hover_color = ui_widget_color(ui, label, x, y, width, height);
-    uint32_t color = active ? UI_COLOR_ACTIVE :
-                     (hover_color == UI_COLOR_BUTTON ? UI_COLOR_TAB : hover_color);
+    uint32_t color = active ? ui->theme.surface_active :
+                     (hover_color == ui->theme.surface ? ui->theme.panel_header : hover_color);
     code = ui_add_rect(ui, x, y, width, height, color);
     if (!code)
         code = ui_emit_text(ui, x + 8.0f, y + (height - 16.0f) * 0.5f,
-                            label, active ? UI_COLOR_TEXT : UI_COLOR_TAB_TEXT);
+                            label, active ? ui->theme.text : ui->theme.panel_header_TEXT);
     if (!code && (active || clicked))
         code = ui_add_rect(ui, x + 6.0f, y + height - 2.0f,
-                           width - 12.0f, 2.0f, UI_COLOR_ACCENT);
+                           width - 12.0f, 2.0f, ui->theme.accent);
     if (!code)
         *out_clicked = clicked;
     return code;
@@ -941,8 +963,8 @@ static void ui_input_interact(UiContext *ui, float x, float y, float id_y, float
             state->focused = 0u;
         }
     }
-    state->color = ui->focus_id == id ? UI_COLOR_ACTIVE :
-                   (hovered ? UI_COLOR_HOVER : UI_COLOR_BUTTON);
+    state->color = ui->focus_id == id ? ui->theme.surface_active :
+                   (hovered ? ui->theme.surface_hover : ui->theme.surface);
 }
 
 static int ui_input_draw(UiContext *ui, float x, float y, float width, float height,
@@ -954,17 +976,17 @@ static int ui_input_draw(UiContext *ui, float x, float y, float width, float hei
     int code = ui_add_rect(ui, x, y, width, height, state->color);
     if (!code)
         code = ui_add_outline(ui, x, y, width, height, 1.0f,
-                              state->focused ? UI_COLOR_ACCENT : UI_COLOR_BORDER);
+                              state->focused ? ui->theme.accent : ui->theme.border);
     if (!code)
         code = ui_emit_text(ui, x + 8.0f, y + (height - 16.0f) * 0.5f,
-                            text + start, UI_COLOR_TEXT);
+                            text + start, ui->theme.text);
     if (!code && state->focused) {
         float caret = x + 8.0f + (float)(length - start) * 16.0f;
         float limit = x + width - 10.0f;
         if (caret > limit)
             caret = limit;
         code = ui_add_rect(ui, caret, y + (height - 16.0f) * 0.5f, 2.0f, 16.0f,
-                           UI_COLOR_ACCENT);
+                           ui->theme.accent);
     }
     return code;
 }
@@ -1178,13 +1200,13 @@ static int ui_dropdown_impl(UiContext *ui, float x, float y, float id_y, float w
     } else {
         (void)snprintf(header, sizeof(header), "%.80s", label);
     }
-    uint32_t color = open ? UI_COLOR_ACTIVE :
-                     (hovered ? UI_COLOR_HOVER : UI_COLOR_BUTTON);
+    uint32_t color = open ? ui->theme.surface_active :
+                     (hovered ? ui->theme.surface_hover : ui->theme.surface);
     int code = ui_add_rect(ui, x, y, width, height, color);
     if (!code)
-        code = ui_add_outline(ui, x, y, width, height, 1.0f, UI_COLOR_BORDER);
+        code = ui_add_outline(ui, x, y, width, height, 1.0f, ui->theme.border);
     if (!code)
-        code = ui_emit_text(ui, x + 10.0f, y + (height - 16.0f) * 0.5f, header, UI_COLOR_TEXT);
+        code = ui_emit_text(ui, x + 10.0f, y + (height - 16.0f) * 0.5f, header, ui->theme.text);
     if (code || !open)
         return code;
 
@@ -1193,20 +1215,20 @@ static int ui_dropdown_impl(UiContext *ui, float x, float y, float id_y, float w
     float list_height = (float)count * height;
     ui->overlay_block_next = (BendUiRect){ x, list_y, width, list_height };
     ui->deferred = 1u;
-    code = ui_add_rect(ui, x, list_y, width, list_height, UI_COLOR_LIST);
+    code = ui_add_rect(ui, x, list_y, width, list_height, ui->theme.panel_bg);
     if (!code)
-        code = ui_add_outline(ui, x, list_y, width, list_height, 1.0f, UI_COLOR_BORDER);
+        code = ui_add_outline(ui, x, list_y, width, list_height, 1.0f, ui->theme.border);
     for (uint32_t i = 0u; i < count && !code; ++i) {
         float item_y = list_y + (float)i * height;
         int item_hovered = ui_point_in_rect(ui->mouse_x, ui->mouse_y,
                                             (BendUiRect){ x, item_y, width, height });
-        uint32_t item_color = i == *out_selected ? UI_COLOR_ACTIVE :
-                              (item_hovered ? UI_COLOR_HOVER : UI_COLOR_LIST);
+        uint32_t item_color = i == *out_selected ? ui->theme.surface_active :
+                              (item_hovered ? ui->theme.surface_hover : ui->theme.panel_bg);
         ui_item_copy(items, i, item, sizeof(item));
         code = ui_add_rect(ui, x, item_y, width, height, item_color);
         if (!code)
             code = ui_emit_text(ui, x + 10.0f, item_y + (height - 16.0f) * 0.5f,
-                                item, UI_COLOR_TEXT);
+                                item, ui->theme.text);
     }
     ui->deferred = 0u;
     return code;
@@ -1444,7 +1466,7 @@ int ui_console(uint32_t handle, float x, float y, float width, float height)
     for (uint32_t i = 0u; i < ui->log_count && !code; ++i) {
         uint32_t index = (ui->log_start + i) % UI_LOG_CAPACITY;
         code = ui_emit_text(ui, x, y + (float)i * 20.0f, ui->logs[index],
-                            UI_COLOR_TEXT);
+                            ui->theme.text);
     }
     --ui->clip_count;
     return code;
@@ -1581,7 +1603,7 @@ int ui_inspector(uint32_t handle, float x, float y)
         mem_cap = 0u;
     }
 
-    code = ui_emit_text(ui, x, y, "INSPECTOR", UI_COLOR_TEXT);
+    code = ui_emit_text(ui, x, y, "INSPECTOR", ui->theme.text);
     if (!code)
         code = ui_hex_u32(handle, x, y + 24.0f, "MEM",
                           (uint32_t)(ui->command_memory & 0xFFFFFFFFu),
