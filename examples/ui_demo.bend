@@ -180,14 +180,6 @@ def profiler_lines(+ui: U32, +ms_text: String, +fps_text: String, +bw: F32) -> I
     Unit <- IO.try(Unit, Ui.layout_text(ui, bw, 20.0, "Frame rate     " ++ fps_text, 3874354175))
     Unit <- IO.try(Unit, Ui.layout_text(ui, bw, 20.0, "GPU activity   Waiting for scene", 2594881023))
     IO.pure(Unit, Unit{})
-def profiler_lines(+ui: U32, +ms_text: String, +fps_text: String, +bw: F32) -> IO(Unit):
-  do IO<Unit>:
-    Unit <- IO.try(Unit, Ui.layout_text(ui, bw, 18.0, "GPU PROFILER", 1404564991))
-    Unit <- IO.try(Unit, Ui.layout_text(ui, bw, 18.0, "Frame time: " ++ ms_text, 3874354175))
-    Unit <- IO.try(Unit, Ui.layout_text(ui, bw, 18.0, "Frame rate: " ++ fps_text, 3874354175))
-    Unit <- IO.try(Unit, Ui.layout_text(ui, 316.0, 18.0, "Dispatch: 3907 x 1 x 1 groups of 256", 3874354175))
-    IO.pure(Unit, Unit{})
-
 def shader_lines(+ui: U32, +bw: F32) -> IO(Unit):
   do IO<Unit>:
     Unit <- IO.try(Unit, Ui.layout_text(ui, bw, 22.0, "SHADER COMPILER", 1404564991))
