@@ -17,6 +17,14 @@ typedef struct BendUiRect {
     float height;
 } BendUiRect;
 
+typedef enum BendUiTextStyle {
+    BEND_UI_TEXT_CAPTION = 0,
+    BEND_UI_TEXT_BODY = 1,
+    BEND_UI_TEXT_HEADING = 2,
+    BEND_UI_TEXT_TITLE = 3,
+    BEND_UI_TEXT_CODE = 4
+} BendUiTextStyle;
+
 typedef enum BendUiCommandType {
     BEND_UI_FILLED_RECT = 1,
     BEND_UI_RECT_OUTLINE = 2,
@@ -29,6 +37,7 @@ typedef struct BendUiCommand {
     BendUiRect bounds;
     BendUiRect clip;
     float thickness;
+    float font_scale;
     uint32_t rgba;
     char text[96];
 } BendUiCommand;
@@ -38,6 +47,8 @@ int ui_set_theme(uint32_t ui, const BendUiTheme *theme);
 int ui_get_theme(uint32_t ui, BendUiTheme *out_theme);
 int ui_set_font(uint32_t ui, const char *path, uint32_t pixel_size);
 int ui_measure_text(uint32_t ui, const char *text, uint32_t *out_width, uint32_t *out_height);
+int ui_text_styled(uint32_t ui, float x, float y, const char *value, BendUiTextStyle style, uint32_t rgba);
+int ui_measure_text_styled(uint32_t ui, const char *value, BendUiTextStyle style, uint32_t *out_width, uint32_t *out_height);
 int ui_init_with_gfx(uint32_t window, uint32_t gfx, uint32_t *out_ui);
 int ui_begin(uint32_t ui);
 int ui_filled_rect(uint32_t ui, float x, float y, float width, float height, uint32_t rgba);
