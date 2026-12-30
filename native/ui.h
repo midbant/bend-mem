@@ -62,6 +62,9 @@ int ui_panel(uint32_t ui, float x, float y, float width, float height, uint32_t 
 int ui_panel_begin(uint32_t ui, float x, float y, float width, float height, uint32_t rgba);
 int ui_panel_end(uint32_t ui);
 int ui_viewport(uint32_t ui, float x, float y, float width, float height);
+int ui_splitter(uint32_t ui, uint32_t key, float x, float y, float width, float height,
+                uint32_t vertical, float initial, float minimum, float maximum,
+                float *out_value);
 int ui_text(uint32_t ui, float x, float y, const char *value, uint32_t rgba);
 int ui_button(uint32_t ui, float x, float y, float width, float height, const char *label,
               uint32_t *out_clicked);
