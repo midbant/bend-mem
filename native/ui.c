@@ -2,6 +2,7 @@
 
 #include "gfx.h"
 #include "ui_font_atlas.h"
+#include "ui_font_freetype.h"
 #include "io_glfw_bridge.h"
 #include "mem_handle.h"
 #include "ui_io_bridge.h"
@@ -71,6 +72,7 @@ typedef struct UiLayout {
 typedef struct UiContext {
     BendUiTheme theme;
     BendUiFontAtlas font_atlas;
+    BendUiFont font;
     uint32_t window;
     uint32_t gfx;
     uint32_t generation;
@@ -318,41 +320,87 @@ static int ui_draw(UiContext *ui)
     for (uint32_t i = 0u; i < ui->command_count && code == 0; ++i) {
         const BendUiCommand *command = &ui->commands[i];
         if (command->type == BEND_UI_TEXT) {
-            float cursor_x = command->bounds.x;
-            float cursor_y = command->bounds.y;
-            for (size_t j = 0u; command->text[j] != '\0' && code == 0; ++j) {
-                unsigned char ch = (unsigned char)command->text[j];
-                if (ch == '\n') {
-                    cursor_x = command->bounds.x;
-                    cursor_y += (float)BEND_UI_FONT_ATLAS_LINE_HEIGHT * UI_TEXT_SCALE;
-                    continue;
-                }
-                for (uint32_t row = 0u; row < 8u && code == 0; ++row) {
-                    uint8_t bits = bend_ui_font_atlas_glyph_row(&ui->font_atlas, ch, row);
-                    for (uint32_t col = 0u; col < 8u && code == 0;) {
-                        if ((bits & (1u << (7u - col))) == 0u) {
-                            ++col;
-                            continue;
-                        }
-                        /* One rect per horizontal run of lit pixels keeps the overlay under its cap. */
-                        uint32_t run_end = col;
-                        while (run_end < 8u && (bits & (1u << (7u - run_end))) != 0u)
-                            ++run_end;
-                        BendUiRect pixel = {
-                            cursor_x + (float)col * UI_TEXT_SCALE,
-                            cursor_y + (float)row * UI_TEXT_SCALE,
-                            (float)(run_end - col) * UI_TEXT_SCALE,
-                            UI_TEXT_SCALE
-                        };
-                        pixel = ui_intersect(pixel, command->clip);
-                        if (pixel.width > 0.0f && pixel.height > 0.0f)
-                            code = gfx_draw_rect(ui->gfx, pixel.x, pixel.y,
-                                                 pixel.width, pixel.height,
-                                                 command->rgba);
-                        col = run_end;
+            if (ui->font.loaded) {
+                float cursor_x = command->bounds.x;
+                float baseline = command->bounds.y + (float)ui->font.ascender;
+                for (size_t j = 0u; command->text[j] != '\0' && code == 0; ++j) {
+                    unsigned char ch = (unsigned char)command->text[j];
+                    if (ch == '\n') {
+                        cursor_x = command->bounds.x;
+                        baseline += (float)ui->font.line_height;
+                        continue;
                     }
+                    const BendUiFontGlyph *glyph = bend_ui_font_get_glyph(&ui->font, ch);
+                    if (!glyph)
+                        continue;
+                    for (uint32_t row = 0u; row < glyph->height && code == 0; ++row) {
+                        for (uint32_t col = 0u; col < glyph->width && code == 0;) {
+                            uint8_t coverage = bend_ui_font_get_pixel(
+                                &ui->font, glyph->x + col, glyph->y + row);
+                            if (coverage == 0u) {
+                                ++col;
+                                continue;
+                            }
+                            uint32_t run_end = col + 1u;
+                            while (run_end < glyph->width &&
+                                   bend_ui_font_get_pixel(&ui->font, glyph->x + run_end,
+                                                          glyph->y + row) == coverage)
+                                ++run_end;
+                            BendUiRect pixel = {
+                                cursor_x + (float)glyph->bearing_x + (float)col,
+                                baseline - (float)glyph->bearing_y + (float)row,
+                                (float)(run_end - col),
+                                1.0f
+                            };
+                            pixel = ui_intersect(pixel, command->clip);
+                            if (pixel.width > 0.0f && pixel.height > 0.0f) {
+                                uint32_t alpha = command->rgba & 0xFFu;
+                                alpha = (alpha * coverage + 127u) / 255u;
+                                uint32_t color = (command->rgba & 0xFFFFFF00u) | alpha;
+                                code = gfx_draw_rect(ui->gfx, pixel.x, pixel.y,
+                                                     pixel.width, pixel.height, color);
+                            }
+                            col = run_end;
+                        }
+                    }
+                    cursor_x += (float)glyph->advance;
                 }
-                cursor_x += (float)bend_ui_font_atlas_glyph_advance(ch) * UI_TEXT_SCALE;
+            } else {
+                float cursor_x = command->bounds.x;
+                float cursor_y = command->bounds.y;
+                for (size_t j = 0u; command->text[j] != '\0' && code == 0; ++j) {
+                    unsigned char ch = (unsigned char)command->text[j];
+                    if (ch == '\n') {
+                        cursor_x = command->bounds.x;
+                        cursor_y += (float)BEND_UI_FONT_ATLAS_LINE_HEIGHT * UI_TEXT_SCALE;
+                        continue;
+                    }
+                    for (uint32_t row = 0u; row < 8u && code == 0; ++row) {
+                        uint8_t bits = bend_ui_font_atlas_glyph_row(&ui->font_atlas, ch, row);
+                        for (uint32_t col = 0u; col < 8u && code == 0;) {
+                            if ((bits & (1u << (7u - col))) == 0u) {
+                                ++col;
+                                continue;
+                            }
+                            uint32_t run_end = col;
+                            while (run_end < 8u && (bits & (1u << (7u - run_end))) != 0u)
+                                ++run_end;
+                            BendUiRect pixel = {
+                                cursor_x + (float)col * UI_TEXT_SCALE,
+                                cursor_y + (float)row * UI_TEXT_SCALE,
+                                (float)(run_end - col) * UI_TEXT_SCALE,
+                                UI_TEXT_SCALE
+                            };
+                            pixel = ui_intersect(pixel, command->clip);
+                            if (pixel.width > 0.0f && pixel.height > 0.0f)
+                                code = gfx_draw_rect(ui->gfx, pixel.x, pixel.y,
+                                                     pixel.width, pixel.height,
+                                                     command->rgba);
+                            col = run_end;
+                        }
+                    }
+                    cursor_x += (float)bend_ui_font_atlas_glyph_advance(ch) * UI_TEXT_SCALE;
+                }
             }
         } else if (command->type == BEND_UI_FILLED_RECT &&
                    command->bounds.width > 0.0f && command->bounds.height > 0.0f) {
@@ -508,7 +556,8 @@ static int ui_init_backend(uint32_t window, uint32_t backend_gfx, uint32_t *out_
             continue;
         if (ui->generation == 0u)
             ui->generation = 1u;
-        uint32_t generation = ui->generation;
+        bend_ui_font_unload(&ui->font);
+    uint32_t generation = ui->generation;
         BendMemHandle memory = 0u;
         size_t bytes = (size_t)(UI_COMMAND_CAPACITY + UI_OVERLAY_CAPACITY) *
                        sizeof(BendUiCommand);
@@ -537,6 +586,7 @@ static int ui_init_backend(uint32_t window, uint32_t backend_gfx, uint32_t *out_
         ui->height = 640.0f;
         ui->theme = bend_ui_theme_default();
         bend_ui_font_atlas_init(&ui->font_atlas);
+        (void)bend_ui_font_load_default(&ui->font, 16u);
         ui->needs_redraw = 1u;
         ui->active = 1;
         *out_ui = (ui->generation << 8) | (i + 1u);
