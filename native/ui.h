@@ -36,6 +36,8 @@ typedef struct BendUiCommand {
 int ui_init(uint32_t window, uint32_t *out_ui);
 int ui_set_theme(uint32_t ui, const BendUiTheme *theme);
 int ui_get_theme(uint32_t ui, BendUiTheme *out_theme);
+int ui_set_font(uint32_t ui, const char *path, uint32_t pixel_size);
+int ui_measure_text(uint32_t ui, const char *text, uint32_t *out_width, uint32_t *out_height);
 int ui_init_with_gfx(uint32_t window, uint32_t gfx, uint32_t *out_ui);
 int ui_begin(uint32_t ui);
 int ui_filled_rect(uint32_t ui, float x, float y, float width, float height, uint32_t rgba);
