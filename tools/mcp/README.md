@@ -1,6 +1,6 @@
 # bend-mem MCP server
 
-A minimal [Model Context Protocol](https://modelcontextprotocol.io) server over stdio (JSON-RPC 2.0, newline-delimited). It uses only the Python 3 standard library and exposes eight tools for building, testing, inspecting, and documenting bend-mem (see Tools).
+A minimal [Model Context Protocol](https://modelcontextprotocol.io) server over stdio (JSON-RPC 2.0, newline-delimited). It uses only the Python 3 standard library and exposes nine tools for building, testing, inspecting, and documenting bend-mem (see Tools).
 
 ## Run
 
@@ -27,6 +27,7 @@ Arguments are checked against each tool's JSON schema (type, enum, required, max
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
+| `inspect_ui_api` | none | Read-only inventory of native and Bend UI Engine functions and text styles; explicitly reports that runtime control is not yet connected. |
 | `run_tests` | none | runs `make test`: `status`, `exit_code`, `duration_s`, tail of `stdout`/`stderr` |
 | `build_shaders` | none | runs `make shaders`: `status`, tails, `artifacts` (SPIR-V files and sizes) |
 | `inspect_gpu_limits` | none | reads `native/gpu_limits.h`, `native/particle_codec.h`: constants, fields, `particle_layout` with `layout_valid` |
