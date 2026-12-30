@@ -190,7 +190,7 @@ int main(void)
     assert(ui_command_count(ui, &text_width) == 0 && text_width == 1u);
     BendUiCommand styled_command;
     assert(ui_get_command(ui, 0u, &styled_command) == 0);
-    assert(styled_command.type == BEND_UI_TEXT && styled_command.font_scale > 1.0f);
+    assert(styled_command.type == BEND_UI_TEXT && styled_command.font_scale > 0.6f && styled_command.font_scale < 0.7f);
     assert(ui_end(ui) == 0);
     assert(ui_begin(ui) == 0);
     assert(ui_button(ui, 40.0f, 40.0f, 100.0f, 32.0f, "Click", &clicked) == 0);
