@@ -1654,8 +1654,10 @@ int ui_console(uint32_t handle, float x, float y, float width, float height)
     ++ui->clip_count;
     for (uint32_t i = 0u; i < ui->log_count && !code; ++i) {
         uint32_t index = (ui->log_start + i) % UI_LOG_CAPACITY;
-        code = ui_emit_text(ui, x, y + (float)i * 20.0f, ui->logs[index],
-                            ui->theme.text);
+        code = ui_emit_text_scaled(ui, x, y + (float)i * 20.0f,
+                                   ui->logs[index],
+                                   ui_text_style_scale(ui, BEND_UI_TEXT_CODE),
+                                   ui->theme.text);
     }
     --ui->clip_count;
     return code;
@@ -1689,7 +1691,8 @@ int ui_hex_u32(uint32_t handle, float x, float y, const char *label,
         (void)snprintf(line, sizeof(line), "%s: %08X", label, value);
     else
         (void)snprintf(line, sizeof(line), "%08X", value);
-    return ui_emit_text(ui, x, y, line, rgba);
+    return ui_emit_text_scaled(ui, x, y, line,
+                               ui_text_style_scale(ui, BEND_UI_TEXT_CODE), rgba);
 }
 
 int ui_hex_bytes(uint32_t handle, float x, float y, const uint8_t *bytes,
@@ -1730,7 +1733,8 @@ int ui_hex_bytes(uint32_t handle, float x, float y, const uint8_t *bytes,
             line[pos++] = hex_digits[byte & 0x0Fu];
         }
         line[pos] = '\0';
-        code = ui_emit_text(ui, x, y + (float)row * 20.0f, line, rgba);
+        code = ui_emit_text_scaled(ui, x, y + (float)row * 20.0f, line,
+                                   ui_text_style_scale(ui, BEND_UI_TEXT_CODE), rgba);
         offset += count;
         ++row;
     }
