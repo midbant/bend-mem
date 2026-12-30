@@ -225,7 +225,7 @@ class RepoToolTests(unittest.TestCase):
     def test_inspect_ui_api_reads_public_headers(self):
         (self.root / "native").mkdir()
         (self.root / "native" / "ui.h").write_text(
-            "typedef enum BendUiTextStyle { BEND_UI_TEXT_BODY = 1 } BendUiTextStyle;\n"
+            "typedef enum BendUiTextStyle {\n  BEND_UI_TEXT_BODY = 1,\n} BendUiTextStyle;\n"
             "int ui_init(uint32_t window, uint32_t *out_ui);\n", encoding="utf-8"
         )
         (self.root / "src" / "ui.bend").write_text(
