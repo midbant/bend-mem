@@ -557,7 +557,7 @@ static int ui_init_backend(uint32_t window, uint32_t backend_gfx, uint32_t *out_
         if (ui->generation == 0u)
             ui->generation = 1u;
         bend_ui_font_unload(&ui->font);
-    uint32_t generation = ui->generation;
+        uint32_t generation = ui->generation;
         BendMemHandle memory = 0u;
         size_t bytes = (size_t)(UI_COMMAND_CAPACITY + UI_OVERLAY_CAPACITY) *
                        sizeof(BendUiCommand);
