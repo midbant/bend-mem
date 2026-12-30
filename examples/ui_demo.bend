@@ -226,10 +226,10 @@ def center(+ui: U32, +W: F32, +H: F32, +ed: Editor, +ms_text: String, +fps_text:
         +by: F32 = F32.sub(H, 222.0)
         Unit <- IO.try(Unit, Ui.panel_begin(ui, 292.0, 62.0, vw, F32.sub(vh, 4.0), 168628735))
         Unit <- IO.try(Unit, Ui.row_begin(ui))
-        +scene_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Scene", 1))
-        +game_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Game", 0))
-        +code_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Code", 0))
-        +asset_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Assets", 0))
+        +scene_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Scene", bool_to_u32(U32.is_eq(fmt, 0))))
+        +game_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Game", bool_to_u32(U32.is_eq(fmt, 1))))
+        +code_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Code", bool_to_u32(U32.is_eq(fmt, 2))))
+        +asset_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Assets", bool_to_u32(U32.is_eq(fmt, 3))))
         Unit <- IO.try(Unit, Ui.layout_text(ui, 180.0, 30.0, "Perspective  |  Grid off", 2594881023))
         Unit <- IO.try(Unit, Ui.row_end(ui))
         Unit <- IO.try(Unit, Ui.viewport(ui, 296.0, 98.0, F32.sub(vw, 12.0), F32.sub(vh, 54.0)))
@@ -246,7 +246,7 @@ def center(+ui: U32, +W: F32, +H: F32, +ed: Editor, +ms_text: String, +fps_text:
         Unit <- IO.try(Unit, Ui.row_end(ui))
         Unit <- bottom_content(ui, btab, ms_text, fps_text, vw, by)
         Unit <- IO.try(Unit, Ui.panel_end(ui))
-        IO.pure(Editor, Editor{tab, pick_btab(b0, b1, b2, b3, btab), running, frames, fmt, model, color, gx, gy, gz, noise, px, py, pz, rx, ry, rz})
+        IO.pure(Editor, Editor{tab, pick_btab(b0, b1, b2, b3, btab), running, frames, pick_btab(scene_tab, game_tab, code_tab, asset_tab, fmt), model, color, gx, gy, gz, noise, px, py, pz, rx, ry, rz})
 def inspector_panel(+ui: U32, +ed: Editor) -> IO(Editor):
   do IO<Editor>:
     Unit <- IO.try(Unit, Ui.text_styled(ui, 12.0, 68.0, "INSPECTOR", 2, 1404564991))
