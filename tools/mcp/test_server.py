@@ -51,7 +51,7 @@ class ProtocolTests(unittest.TestCase):
         tools = {t["name"]: t for t in rpc("tools/list")["result"]["tools"]}
         self.assertEqual(
             sorted(tools),
-            ["build_app", "build_shaders", "inspect_gpu_limits", "read_sdk_docs",
+            ["build_app", "build_shaders", "inspect_gpu_limits", "inspect_ui_api", "read_sdk_docs",
              "run_1m_parity", "run_tests", "scan_assets", "verify_proofs"],
         )
         for name, tool in tools.items():
@@ -89,6 +89,16 @@ class ProtocolTests(unittest.TestCase):
 
 
 class ToolTests(unittest.TestCase):
+    def test_inspect_ui_api_reports_current_public_functions_and_styles(self):
+        result = rpc("tools/call", {"name": "inspect_ui_api", "arguments": {}})["result"]
+        self.assertFalse(result["isError"])
+        data = result["structuredContent"]
+        self.assertIn("ui_init", data["c_functions"])
+        self.assertIn("ui_set_font", data["c_functions"])
+        self.assertIn("set_font", data["bend_functions"])
+        self.assertIn({"name": "BEND_UI_TEXT_BODY", "value": 1}, data["text_styles"])
+        self.assertEqual(data["control_status"], "api_discovery_only")
+
     def test_inspect_gpu_limits_reads_real_headers(self):
         response = rpc("tools/call", {"name": "inspect_gpu_limits", "arguments": {}})
         result = response["result"]
@@ -211,6 +221,21 @@ class RepoToolTests(unittest.TestCase):
         for name, size in [("hero.glb", 10), ("ground.png", 20), ("theme.ogg", 5), ("notes.txt", 3)]:
             (self.root / "assets" / name).write_bytes(b"x" * size)
         (self.root / "build" / "skipped.glb").write_bytes(b"y")
+
+    def test_inspect_ui_api_reads_public_headers(self):
+        (self.root / "native").mkdir()
+        (self.root / "native" / "ui.h").write_text(
+            "typedef enum BendUiTextStyle { BEND_UI_TEXT_BODY = 1 } BendUiTextStyle;\\n"
+            "int ui_init(uint32_t window, uint32_t *out_ui);\\n", encoding="utf-8"
+        )
+        (self.root / "src" / "ui.bend").write_text(
+            "def init(window: U32):\\n  import \"../native/ui.c\"\\n"
+            "def set_font(ui: U32):\\n  import \"../native/ui.c\"\\n", encoding="utf-8"
+        )
+        data = bend_tools.inspect_ui_api(root=self.root)
+        self.assertEqual(data["c_functions"], ["ui_init"])
+        self.assertEqual(data["bend_functions"], ["init", "set_font"])
+        self.assertEqual(data["text_styles"], [{"name": "BEND_UI_TEXT_BODY", "value": 1}])
 
     def test_read_sdk_docs_topics(self):
         docs = bend_tools.read_sdk_docs(topic="llms", root=self.root)
