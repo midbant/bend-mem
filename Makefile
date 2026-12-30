@@ -82,8 +82,8 @@ build/test_io_headless: tests/test_io_headless.c native/io_bus.c native/io_bus.h
 build/test_ui_theme: tests/test_ui_theme.c native/ui_theme.c native/ui_theme.h | build
 	$(CC) $(CFLAGS) -I native tests/test_ui_theme.c native/ui_theme.c -lm -o $@
 
-build/test_ui_native: tests/test_ui_native.c native/ui.c native/ui.h native/ui_io_bridge.h native/gfx.h native/gfx_font8x8.h native/io_glfw_bridge.h native/mem_handle.c native/mem_sys.c | build
-	$(CC) $(CFLAGS) -I native tests/test_ui_native.c native/ui.c native/mem_handle.c native/mem_sys.c -lm -o $@
+build/test_ui_native: tests/test_ui_native.c native/ui.c native/ui_theme.c native/ui.h native/ui_theme.h native/ui_io_bridge.h native/gfx.h native/gfx_font8x8.h native/io_glfw_bridge.h native/mem_handle.c native/mem_sys.c | build
+	$(CC) $(CFLAGS) -I native tests/test_ui_native.c native/ui.c native/ui_theme.c native/mem_handle.c native/mem_sys.c -lm -o $@
 
 build/io_glfw.o: native/io_glfw.c native/io_bus.h | build
 	$(CC) $(CFLAGS) -I native -c native/io_glfw.c -o $@
