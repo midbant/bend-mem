@@ -324,7 +324,7 @@ static int ui_draw(UiContext *ui)
                 unsigned char ch = (unsigned char)command->text[j];
                 if (ch == '\n') {
                     cursor_x = command->bounds.x;
-                    cursor_y += 8.0f * UI_TEXT_SCALE;
+                    cursor_y += (float)BEND_UI_FONT_ATLAS_LINE_HEIGHT * UI_TEXT_SCALE;
                     continue;
                 }
                 for (uint32_t row = 0u; row < 8u && code == 0; ++row) {
@@ -352,7 +352,7 @@ static int ui_draw(UiContext *ui)
                         col = run_end;
                     }
                 }
-                cursor_x += 8.0f * UI_TEXT_SCALE;
+                cursor_x += (float)bend_ui_font_atlas_glyph_advance(ch) * UI_TEXT_SCALE;
             }
         } else if (command->type == BEND_UI_FILLED_RECT &&
                    command->bounds.width > 0.0f && command->bounds.height > 0.0f) {
