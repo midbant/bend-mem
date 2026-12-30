@@ -1,6 +1,7 @@
 #include "ui_font_atlas.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <stdint.h>
 
 int main(void)
@@ -22,5 +23,18 @@ int main(void)
     assert(bend_ui_font_atlas_pixel(&atlas, 128u, 0u) == 0u);
     assert(bend_ui_font_atlas_pixel(&atlas, 0u, 48u) == 0u);
     assert(bend_ui_font_atlas_glyph_row(NULL, 'A', 0u) == 0u);
+
+    assert(bend_ui_font_atlas_glyph_advance('A') == 8u);
+    assert(BEND_UI_FONT_ATLAS_LINE_HEIGHT == 8u);
+    uint32_t text_width = 0u;
+    uint32_t text_height = 0u;
+    assert(bend_ui_font_atlas_measure_text("Bend", &text_width, &text_height) == 0);
+    assert(text_width == 32u && text_height == 8u);
+    assert(bend_ui_font_atlas_measure_text("Bend\\nUI", &text_width, &text_height) == 0);
+    assert(text_width == 32u && text_height == 16u);
+    assert(bend_ui_font_atlas_measure_text("", &text_width, &text_height) == 0);
+    assert(text_width == 0u && text_height == 8u);
+    assert(bend_ui_font_atlas_measure_text(NULL, &text_width, &text_height) == EINVAL);
+    assert(bend_ui_font_atlas_measure_text("x", NULL, &text_height) == EINVAL);
     return 0;
 }
