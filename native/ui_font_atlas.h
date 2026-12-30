@@ -3,9 +3,14 @@
 
 #include "gfx_font8x8.h"
 
+#include <errno.h>
+#include <limits.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define BEND_UI_FONT_ATLAS_CELL 8u
+#define BEND_UI_FONT_ATLAS_GLYPH_ADVANCE 8u
+#define BEND_UI_FONT_ATLAS_LINE_HEIGHT 8u
 #define BEND_UI_FONT_ATLAS_COLUMNS 16u
 #define BEND_UI_FONT_ATLAS_FIRST 32u
 #define BEND_UI_FONT_ATLAS_GLYPHS 95u
@@ -67,6 +72,44 @@ static inline uint8_t bend_ui_font_atlas_glyph_row(
             bits |= (uint8_t)(1u << (7u - col));
     }
     return bits;
+}
+
+static inline uint32_t bend_ui_font_atlas_glyph_advance(unsigned char ch)
+{
+    (void)ch;
+    return BEND_UI_FONT_ATLAS_GLYPH_ADVANCE;
+}
+
+static inline int bend_ui_font_atlas_measure_text(
+    const char *text, uint32_t *out_width, uint32_t *out_height)
+{
+    if (!text || !out_width || !out_height)
+        return EINVAL;
+    uint32_t line_width = 0u;
+    uint32_t max_width = 0u;
+    uint32_t line_count = 1u;
+    for (const unsigned char *p = (const unsigned char *)text; *p; ++p) {
+        if (*p == '\n') {
+            if (line_width > max_width)
+                max_width = line_width;
+            line_width = 0u;
+            if (line_count == UINT32_MAX)
+                return EOVERFLOW;
+            ++line_count;
+            continue;
+        }
+        uint32_t advance = bend_ui_font_atlas_glyph_advance(*p);
+        if (line_width > UINT32_MAX - advance)
+            return EOVERFLOW;
+        line_width += advance;
+    }
+    if (line_width > max_width)
+        max_width = line_width;
+    if (line_count > UINT32_MAX / BEND_UI_FONT_ATLAS_LINE_HEIGHT)
+        return EOVERFLOW;
+    *out_width = max_width;
+    *out_height = line_count * BEND_UI_FONT_ATLAS_LINE_HEIGHT;
+    return 0;
 }
 
 #endif
