@@ -38,7 +38,7 @@ int io_glfw_init(uint32_t width,uint32_t height,uint32_t title_id,uint32_t* out_
  glfwWindowHint(GLFW_CLIENT_API,GLFW_OPENGL_API);
  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);
  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
- glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_COMPAT_PROFILE);
+ glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_CORE_PROFILE);
  glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT,GLFW_FALSE);
  for(uint32_t i=0;i<16;i++)if(!windows[i].active){
   GLFWwindow*w=glfwCreateWindow((int)width,(int)height,"bend-SDK",NULL,NULL);
