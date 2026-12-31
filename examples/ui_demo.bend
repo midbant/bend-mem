@@ -155,9 +155,9 @@ def top_bar(+ui: U32, +W: F32, +ed: Editor, +ms_text: String, +fps_text: String)
     Unit <- IO.try(Unit, Ui.row_end(ui))
     Unit <- IO.try(Unit, Ui.panel_end(ui))
     IO.pure(Editor, ed)
-def left_panel(+ui: U32, +H: F32) -> IO(Unit):
+def left_panel(+ui: U32, +H: F32, +left_edge: F32) -> IO(Unit):
   do IO<Unit>:
-    Unit <- IO.try(Unit, Ui.panel_begin(ui, 8.0, 62.0, 276.0, F32.sub(H, 350.0), 455092479))
+    Unit <- IO.try(Unit, Ui.panel_begin(ui, 8.0, 62.0, F32.sub(left_edge, 16.0), F32.sub(H, 350.0), 455092479))
     Unit <- IO.try(Unit, Ui.row_begin(ui))
     Unit <- IO.try(Unit, Ui.layout_text(ui, 140.0, 28.0, "PROJECT", 1404564991))
     Unit <- IO.try(Unit, Ui.layout_text(ui, 120.0, 28.0, "ASSETS", 2594881023))
@@ -167,7 +167,7 @@ def left_panel(+ui: U32, +H: F32) -> IO(Unit):
     Unit <- IO.try(Unit, Ui.layout_text(ui, 252.0, 18.0, "Open a folder to explore files.", 2594881023))
     Unit <- IO.try(Unit, Ui.layout_text(ui, 252.0, 18.0, "Your project tree will appear here.", 2594881023))
     Unit <- IO.try(Unit, Ui.panel_end(ui))
-    Unit <- IO.try(Unit, Ui.panel_begin(ui, 8.0, F32.sub(H, 282.0), 276.0, 250.0, 455092479))
+    Unit <- IO.try(Unit, Ui.panel_begin(ui, 8.0, F32.sub(H, 282.0), F32.sub(left_edge, 16.0), 250.0, 455092479))
     Unit <- IO.try(Unit, Ui.layout_text(ui, 252.0, 22.0, "OUTLINE", 1404564991))
     Unit <- IO.try(Unit, Ui.layout_text(ui, 252.0, 18.0, "No scene hierarchy", 2594881023))
     Unit <- IO.try(Unit, Ui.layout_text(ui, 252.0, 18.0, "Load a scene to see its objects.", 2594881023))
@@ -192,16 +192,16 @@ def interp_lines(+ui: U32, +bw: F32) -> IO(Unit):
     Unit <- IO.try(Unit, Ui.layout_text(ui, bw, 20.0, "No project target selected", 3874354175))
     Unit <- IO.try(Unit, Ui.layout_text(ui, bw, 20.0, "Runtime status will appear here.", 2594881023))
     IO.pure(Unit, Unit{})
-def console_box(+ui: U32, +by: F32, +bw: F32) -> IO(Unit):
+def console_box(+ui: U32, +x0: F32, +by: F32, +bw: F32) -> IO(Unit):
   do IO<Unit>:
-    Unit <- IO.try(Unit, Ui.console(ui, 308.0, F32.add(by, 44.0), F32.sub(bw, 24.0), 152.0))
+    Unit <- IO.try(Unit, Ui.console(ui, F32.add(x0, 16.0), F32.add(by, 44.0), F32.sub(bw, 24.0), 152.0))
     IO.pure(Unit, Unit{})
 
 # Bottom tab content: the console or a summary card for the selected tab.
-def bottom_pick(+ui: U32, console: Bool, prof: Bool, shader: Bool, +ms_text: String, +fps_text: String, +bw: F32, +by: F32) -> IO(Unit):
+def bottom_pick(+ui: U32, console: Bool, prof: Bool, shader: Bool, +ms_text: String, +fps_text: String, +x0: F32, +bw: F32, +by: F32) -> IO(Unit):
   match console:
     case True{}:
-      console_box(ui, by, bw)
+      console_box(ui, x0, by, bw)
     case False{}:
       match prof:
         case True{}:
@@ -213,18 +213,19 @@ def bottom_pick(+ui: U32, console: Bool, prof: Bool, shader: Bool, +ms_text: Str
             case False{}:
               interp_lines(ui, F32.sub(bw, 24.0))
 
-def bottom_content(+ui: U32, +btab: U32, +ms_text: String, +fps_text: String, +bw: F32, +by: F32) -> IO(Unit):
-  bottom_pick(ui, U32.is_eq(btab, 0), U32.is_eq(btab, 1), U32.is_eq(btab, 2), ms_text, fps_text, bw, by)
+def bottom_content(+ui: U32, +btab: U32, +ms_text: String, +fps_text: String, +x0: F32, +bw: F32, +by: F32) -> IO(Unit):
+  bottom_pick(ui, U32.is_eq(btab, 0), U32.is_eq(btab, 1), U32.is_eq(btab, 2), ms_text, fps_text, x0, bw, by)
 
 # Center: 3D viewport with a live overlay, and the bottom tab panel.
-def center(+ui: U32, +W: F32, +H: F32, +ed: Editor, +ms_text: String, +fps_text: String) -> IO(Editor):
+def center(+ui: U32, +W: F32, +H: F32, +left_edge: F32, +right_edge: F32, +ed: Editor, +ms_text: String, +fps_text: String) -> IO(Editor):
   match ed:
     case Editor{tab, btab, running, frames, fmt, model, color, gx, gy, gz, noise, px, py, pz, rx, ry, rz}:
       do IO<Editor>:
-        +vw: F32 = F32.sub(W, 644.0)
+        +x0: F32 = F32.add(left_edge, 8.0)
+        +vw: F32 = F32.sub(F32.sub(right_edge, left_edge), 16.0)
         +vh: F32 = F32.sub(H, 292.0)
         +by: F32 = F32.sub(H, 222.0)
-        Unit <- IO.try(Unit, Ui.panel_begin(ui, 292.0, 62.0, vw, F32.sub(vh, 4.0), 168628735))
+        Unit <- IO.try(Unit, Ui.panel_begin(ui, x0, 62.0, vw, F32.sub(vh, 4.0), 168628735))
         Unit <- IO.try(Unit, Ui.row_begin(ui))
         +scene_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Scene", bool_to_u32(U32.is_eq(fmt, 0))))
         +game_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Game", bool_to_u32(U32.is_eq(fmt, 1))))
@@ -232,19 +233,19 @@ def center(+ui: U32, +W: F32, +H: F32, +ed: Editor, +ms_text: String, +fps_text:
         +asset_tab: U32 <- IO.try(U32, Ui.layout_tab(ui, 116.0, 30.0, "Assets", bool_to_u32(U32.is_eq(fmt, 3))))
         Unit <- IO.try(Unit, Ui.layout_text(ui, 180.0, 30.0, "Perspective  |  Grid off", 2594881023))
         Unit <- IO.try(Unit, Ui.row_end(ui))
-        Unit <- IO.try(Unit, Ui.viewport(ui, 296.0, 98.0, F32.sub(vw, 12.0), F32.sub(vh, 54.0)))
-        Unit <- IO.try(Unit, Ui.text_styled(ui, 316.0, 132.0, "SCENE VIEWPORT", 2, 1404564991))
-        Unit <- IO.try(Unit, Ui.text_styled(ui, 316.0, 164.0, "Nothing to display yet", 3, 3874354175))
-        Unit <- IO.try(Unit, Ui.text(ui, 316.0, 190.0, "Open a project and load a scene to begin.", 2594881023))
+        Unit <- IO.try(Unit, Ui.viewport(ui, F32.add(x0, 4.0), 98.0, F32.sub(vw, 12.0), F32.sub(vh, 54.0)))
+        Unit <- IO.try(Unit, Ui.text_styled(ui, F32.add(x0, 24.0), 132.0, "SCENE VIEWPORT", 2, 1404564991))
+        Unit <- IO.try(Unit, Ui.text_styled(ui, F32.add(x0, 24.0), 164.0, "Nothing to display yet", 3, 3874354175))
+        Unit <- IO.try(Unit, Ui.text(ui, F32.add(x0, 24.0), 190.0, "Open a project and load a scene to begin.", 2594881023))
         Unit <- IO.try(Unit, Ui.panel_end(ui))
-        Unit <- IO.try(Unit, Ui.panel_begin(ui, 292.0, by, vw, 184.0, 337125119))
+        Unit <- IO.try(Unit, Ui.panel_begin(ui, x0, by, vw, 184.0, 337125119))
         Unit <- IO.try(Unit, Ui.row_begin(ui))
         +b0: U32 <- IO.try(U32, Ui.layout_tab(ui, 132.0, 30.0, "Console", bool_to_u32(U32.is_eq(btab, 0))))
         +b1: U32 <- IO.try(U32, Ui.layout_tab(ui, 132.0, 30.0, "GPU Profiler", bool_to_u32(U32.is_eq(btab, 1))))
         +b2: U32 <- IO.try(U32, Ui.layout_tab(ui, 132.0, 30.0, "Shaders", bool_to_u32(U32.is_eq(btab, 2))))
         +b3: U32 <- IO.try(U32, Ui.layout_tab(ui, 132.0, 30.0, "Runtime", bool_to_u32(U32.is_eq(btab, 3))))
         Unit <- IO.try(Unit, Ui.row_end(ui))
-        Unit <- bottom_content(ui, btab, ms_text, fps_text, vw, by)
+        Unit <- bottom_content(ui, btab, ms_text, fps_text, x0, vw, by)
         Unit <- IO.try(Unit, Ui.panel_end(ui))
         IO.pure(Editor, Editor{tab, pick_btab(b0, b1, b2, b3, btab), running, frames, pick_btab(scene_tab, game_tab, code_tab, asset_tab, fmt), model, color, gx, gy, gz, noise, px, py, pz, rx, ry, rz})
 def inspector_panel(+ui: U32, +ed: Editor) -> IO(Editor):
@@ -354,11 +355,11 @@ def right_content(+ui: U32, +W: F32, +ed: Editor, +ms_text: String, +fps_text: S
   right_pick(ui, W, ed, U32.is_eq(ed_tab(ed), 0), U32.is_eq(ed_tab(ed), 1), ms_text, fps_text)
 
 # Right sidebar: inspector, diagnostics, or AI chat, selected by the top-bar toggle.
-def right_panel(+ui: U32, +W: F32, +H: F32, +ed: Editor, +ms_text: String, +fps_text: String) -> IO(Editor):
+def right_panel(+ui: U32, +W: F32, +H: F32, +right_edge: F32, +ed: Editor, +ms_text: String, +fps_text: String) -> IO(Editor):
   match ed:
     case Editor{tab, btab, running, frames, fmt, model, color, gx, gy, gz, noise, px, py, pz, rx, ry, rz}:
       do IO<Editor>:
-        Unit <- IO.try(Unit, Ui.panel_begin(ui, F32.sub(W, 344.0), 62.0, 336.0, F32.sub(H, 100.0), 455092479))
+        Unit <- IO.try(Unit, Ui.panel_begin(ui, F32.add(right_edge, 8.0), 62.0, F32.sub(F32.sub(W, right_edge), 16.0), F32.sub(H, 100.0), 455092479))
         Unit <- IO.try(Unit, Ui.row_begin(ui))
         +i0: U32 <- IO.try(U32, Ui.layout_tab(ui, 104.0, 30.0, "Inspector", bool_to_u32(U32.is_eq(tab, 0))))
         +i1: U32 <- IO.try(U32, Ui.layout_tab(ui, 104.0, 30.0, "Debug", bool_to_u32(U32.is_eq(tab, 1))))
@@ -385,9 +386,11 @@ def draw_frame(+ui: U32, +W: F32, +H: F32, +dt: F32, +ed: Editor) -> IO(Editor):
     +fps_text: String = U32.show(F32.to_u32(F32.div(1000.0, F32.add(ms, 0.001)))) ++ " FPS"
     Unit <- IO.try(Unit, Ui.panel(ui, 0.0, 0.0, W, H, 252843775))
     +e1: Editor <- top_bar(ui, W, ed, ms_text, fps_text)
-    Unit <- left_panel(ui, H)
-    +e2: Editor <- center(ui, W, H, e1, ms_text, fps_text)
-    +e3: Editor <- right_panel(ui, W, H, e2, ms_text, fps_text)
+    +left_edge: F32 <- IO.try(F32, Ui.splitter(ui, 101, 281.0, 62.0, 6.0, F32.sub(H, 100.0), 1, 284.0, 220.0, 420.0))
+    +right_edge: F32 <- IO.try(F32, Ui.splitter(ui, 102, F32.sub(W, 355.0), 62.0, 6.0, F32.sub(H, 100.0), 1, F32.sub(W, 352.0), F32.sub(W, 520.0), F32.sub(W, 280.0)))
+    Unit <- left_panel(ui, H, left_edge)
+    +e2: Editor <- center(ui, W, H, left_edge, right_edge, e1, ms_text, fps_text)
+    +e3: Editor <- right_panel(ui, W, H, right_edge, e2, ms_text, fps_text)
     Unit <- status_bar(ui, W, H, e3)
     IO.pure(Editor, e3)
 def wait_until_input(closed: Bool, ui: U32) -> IO(Unit):
