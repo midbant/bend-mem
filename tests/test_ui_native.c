@@ -181,6 +181,9 @@ int main(void)
     assert(ui_splitter(ui, 1u, 100.0f, 60.0f, 6.0f, 100.0f, 1u,
                        100.0f, 80.0f, 200.0f, &split) == 0);
     assert(split == 140.0f);
+    BendUiCommand splitter_command;
+    assert(ui_get_command(ui, 0u, &splitter_command) == 0);
+    assert(splitter_command.bounds.x == 137.0f);
     assert(ui_end(ui) == 0);
     test_input.mouse_buttons = 0u;
     test_input.mouse_released = 1u;
