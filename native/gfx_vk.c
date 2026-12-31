@@ -6,8 +6,13 @@
 #include "gfx.h"
 #include "io_glfw_bridge.h"
 #include "buffer_bridge.h"
+#include "gpu_limits.h"
+#include "camera3d.h"
 #include <vulkan/vulkan.h>
 #include <GLFW/glfw3.h>
+GLFWAPI VkResult glfwCreateWindowSurface(VkInstance instance, GLFWwindow *window,
+                                         const VkAllocationCallbacks *allocator,
+                                         VkSurfaceKHR *surface);
 #include <errno.h>
 #include <stdint.h>
 #include <stddef.h>
@@ -77,8 +82,43 @@ typedef struct VkGfxEntry {
     uint64_t fps_frames;
     double fps_total_ms;
     int resize_pending;
+    GpuLimits compute_limits;
+    VkImage depth_image;
+    VkDeviceMemory depth_memory;
+    VkImageView depth_view;
+    VkShaderModule points_vertex_module;
+    VkShaderModule points_fragment_module;
+    VkDescriptorSetLayout points_desc_layout;
+    VkDescriptorPool points_desc_pool;
+    VkDescriptorSet points_desc_set;
+    VkPipelineLayout points_pipeline_layout;
+    VkPipeline points_pipeline;
+    int instance_upload;
+    int camera_free;
+    float cam_yaw;
+    float cam_pitch;
+    float cam_distance;
+    float cam_fov_y;
+    float cam_position[3];
     int active;
 } VkGfxEntry;
+
+/* Vertex-pulling push constants: column-major view-projection plus point size in pixels. */
+typedef struct PointsPush {
+    float view_proj[16];
+    float point_size;
+    float pad[3];
+} PointsPush;
+
+#define GFX_POINT_SIZE_PX 2.0f
+#define GFX_DEPTH_FORMAT VK_FORMAT_D32_SFLOAT
+
+static const VkPipelineDepthStencilStateCreateInfo gfx_depth_disabled = {
+    .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+    .depthTestEnable = VK_FALSE,
+    .depthWriteEnable = VK_FALSE,
+    .depthCompareOp = VK_COMPARE_OP_LESS
+};
 
 static VkGfxEntry entries[VK_GFX_CAPACITY];
 
@@ -227,10 +267,78 @@ static int read_spirv(const char *path, uint32_t **words, size_t *size)
     return 0;
 }
 
+static void destroy_depth_target(VkGfxEntry *entry)
+{
+    if (entry->depth_view)
+        vkDestroyImageView(entry->device, entry->depth_view, NULL);
+    if (entry->depth_image)
+        vkDestroyImage(entry->device, entry->depth_image, NULL);
+    if (entry->depth_memory)
+        vkFreeMemory(entry->device, entry->depth_memory, NULL);
+    entry->depth_view = VK_NULL_HANDLE;
+    entry->depth_image = VK_NULL_HANDLE;
+    entry->depth_memory = VK_NULL_HANDLE;
+}
+
+static int create_depth_target(VkGfxEntry *entry)
+{
+    VkImageCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = GFX_DEPTH_FORMAT,
+        .extent = { entry->extent.width, entry->extent.height, 1 },
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
+    };
+    if (vkCreateImage(entry->device, &info, NULL, &entry->depth_image) != VK_SUCCESS)
+        return EIO;
+    VkMemoryRequirements requirements;
+    vkGetImageMemoryRequirements(entry->device, entry->depth_image, &requirements);
+    uint32_t type = memory_type(entry, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (type == UINT32_MAX)
+        type = memory_type(entry, requirements.memoryTypeBits, 0);
+    if (type == UINT32_MAX)
+        return ENOTSUP;
+    VkMemoryAllocateInfo allocation = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = requirements.size,
+        .memoryTypeIndex = type
+    };
+    if (vkAllocateMemory(entry->device, &allocation, NULL, &entry->depth_memory) != VK_SUCCESS)
+        return ENOMEM;
+    if (vkBindImageMemory(entry->device, entry->depth_image, entry->depth_memory, 0) != VK_SUCCESS)
+        return EIO;
+    VkImageViewCreateInfo view_info = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .image = entry->depth_image,
+        .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        .format = GFX_DEPTH_FORMAT,
+        .subresourceRange = {
+            .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT,
+            .baseMipLevel = 0,
+            .levelCount = 1,
+            .baseArrayLayer = 0,
+            .layerCount = 1
+        }
+    };
+    if (vkCreateImageView(entry->device, &view_info, NULL, &entry->depth_view) != VK_SUCCESS)
+        return EIO;
+    return 0;
+}
+
 static void destroy_swapchain(VkGfxEntry *entry)
 {
     if (entry->device == VK_NULL_HANDLE)
         return;
+    if (entry->points_pipeline)
+        vkDestroyPipeline(entry->device, entry->points_pipeline, NULL);
+    entry->points_pipeline = VK_NULL_HANDLE;
+    destroy_depth_target(entry);
     for (uint32_t i = 0; i < entry->image_count; ++i) {
         if (entry->framebuffers && entry->framebuffers[i])
             vkDestroyFramebuffer(entry->device, entry->framebuffers[i], NULL);
@@ -352,6 +460,7 @@ static int create_pipeline(VkGfxEntry *entry)
         .pRasterizationState = &raster,
         .pMultisampleState = &multisample,
         .pColorBlendState = &blend,
+        .pDepthStencilState = &gfx_depth_disabled,
         .pDynamicState = &dynamic,
         .layout = entry->pipeline_layout,
         .renderPass = entry->render_pass,
@@ -544,6 +653,7 @@ static int create_overlay_pipeline(VkGfxEntry *entry)
             .pRasterizationState = &raster,
             .pMultisampleState = &multisample,
             .pColorBlendState = &blend,
+            .pDepthStencilState = &gfx_depth_disabled,
             .pDynamicState = &dynamic,
             .layout = entry->overlay_pipeline_layout,
             .renderPass = entry->render_pass,
@@ -563,6 +673,115 @@ static int create_overlay_pipeline(VkGfxEntry *entry)
         return vk_error(result);
     }
     return 0;
+}
+
+static void destroy_points_resources(VkGfxEntry *entry)
+{
+    if (entry->device == VK_NULL_HANDLE)
+        return;
+    if (entry->points_pipeline)
+        vkDestroyPipeline(entry->device, entry->points_pipeline, NULL);
+    if (entry->points_pipeline_layout)
+        vkDestroyPipelineLayout(entry->device, entry->points_pipeline_layout, NULL);
+    if (entry->points_desc_pool)
+        vkDestroyDescriptorPool(entry->device, entry->points_desc_pool, NULL);
+    if (entry->points_desc_layout)
+        vkDestroyDescriptorSetLayout(entry->device, entry->points_desc_layout, NULL);
+    if (entry->points_vertex_module)
+        vkDestroyShaderModule(entry->device, entry->points_vertex_module, NULL);
+    if (entry->points_fragment_module)
+        vkDestroyShaderModule(entry->device, entry->points_fragment_module, NULL);
+    entry->points_pipeline = VK_NULL_HANDLE;
+    entry->points_pipeline_layout = VK_NULL_HANDLE;
+    entry->points_desc_pool = VK_NULL_HANDLE;
+    entry->points_desc_set = VK_NULL_HANDLE;
+    entry->points_desc_layout = VK_NULL_HANDLE;
+    entry->points_vertex_module = VK_NULL_HANDLE;
+    entry->points_fragment_module = VK_NULL_HANDLE;
+}
+
+static int create_points_graphics_pipeline(VkGfxEntry *entry)
+{
+    if (!entry->points_vertex_module || !entry->points_fragment_module || !entry->points_pipeline_layout)
+        return EINVAL;
+    VkPipelineShaderStageCreateInfo stages[2] = {
+        {
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+            .stage = VK_SHADER_STAGE_VERTEX_BIT,
+            .module = entry->points_vertex_module,
+            .pName = "main"
+        },
+        {
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+            .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+            .module = entry->points_fragment_module,
+            .pName = "main"
+        }
+    };
+    VkPipelineVertexInputStateCreateInfo vertex_input = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO
+    };
+    VkPipelineInputAssemblyStateCreateInfo assembly = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+        .topology = VK_PRIMITIVE_TOPOLOGY_POINT_LIST
+    };
+    VkPipelineViewportStateCreateInfo viewport = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+        .viewportCount = 1,
+        .scissorCount = 1
+    };
+    VkPipelineRasterizationStateCreateInfo raster = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+        .polygonMode = VK_POLYGON_MODE_FILL,
+        .cullMode = VK_CULL_MODE_NONE,
+        .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
+        .lineWidth = 1.0f
+    };
+    VkPipelineMultisampleStateCreateInfo multisample = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT
+    };
+    VkPipelineDepthStencilStateCreateInfo depth = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+        .depthTestEnable = VK_TRUE,
+        .depthWriteEnable = VK_TRUE,
+        .depthCompareOp = VK_COMPARE_OP_LESS,
+        .maxDepthBounds = 1.0f
+    };
+    VkPipelineColorBlendAttachmentState blend_attachment = {
+        .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                          VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT
+    };
+    VkPipelineColorBlendStateCreateInfo blend = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+        .attachmentCount = 1,
+        .pAttachments = &blend_attachment
+    };
+    VkDynamicState dynamic_states[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+    VkPipelineDynamicStateCreateInfo dynamic = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+        .dynamicStateCount = 2,
+        .pDynamicStates = dynamic_states
+    };
+    VkGraphicsPipelineCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+        .stageCount = 2,
+        .pStages = stages,
+        .pVertexInputState = &vertex_input,
+        .pInputAssemblyState = &assembly,
+        .pViewportState = &viewport,
+        .pRasterizationState = &raster,
+        .pMultisampleState = &multisample,
+        .pDepthStencilState = &depth,
+        .pColorBlendState = &blend,
+        .pDynamicState = &dynamic,
+        .layout = entry->points_pipeline_layout,
+        .renderPass = entry->render_pass,
+        .subpass = 0
+    };
+    VkResult result = vkCreateGraphicsPipelines(entry->device, VK_NULL_HANDLE, 1, &info, NULL,
+                                                &entry->points_pipeline);
+    return vk_error(result);
 }
 
 static int create_swapchain(VkGfxEntry *entry)
@@ -665,6 +884,9 @@ static int create_swapchain(VkGfxEntry *entry)
         entry->views = NULL;
         entry->images = NULL;
         entry->image_count = 0;
+        if (entry->points_pipeline) vkDestroyPipeline(entry->device, entry->points_pipeline, NULL);
+        entry->points_pipeline = VK_NULL_HANDLE;
+        destroy_depth_target(entry);
         if (entry->overlay_pipeline) vkDestroyPipeline(entry->device, entry->overlay_pipeline, NULL);
         if (entry->overlay_pipeline_layout) vkDestroyPipelineLayout(entry->device, entry->overlay_pipeline_layout, NULL);
         if (entry->pipeline) vkDestroyPipeline(entry->device, entry->pipeline, NULL);
@@ -715,6 +937,9 @@ static int create_swapchain(VkGfxEntry *entry)
         if (result != VK_SUCCESS)
             return EIO;
     }
+    int depth_code = create_depth_target(entry);
+    if (depth_code)
+        return depth_code;
     VkAttachmentDescription attachment = {
         .format = entry->swap_format,
         .samples = VK_SAMPLE_COUNT_1_BIT,
@@ -729,22 +954,38 @@ static int create_swapchain(VkGfxEntry *entry)
         .attachment = 0,
         .layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
     };
+    VkAttachmentDescription depth_attachment = {
+        .format = GFX_DEPTH_FORMAT,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+        .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        .finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+    };
+    VkAttachmentDescription attachments[2] = { attachment, depth_attachment };
+    VkAttachmentReference depth_reference = {
+        .attachment = 1,
+        .layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+    };
     VkSubpassDescription subpass = {
         .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
         .colorAttachmentCount = 1,
-        .pColorAttachments = &reference
+        .pColorAttachments = &reference,
+        .pDepthStencilAttachment = &depth_reference
     };
     VkSubpassDependency dependency = {
         .srcSubpass = VK_SUBPASS_EXTERNAL,
         .dstSubpass = 0,
-        .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-        .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
+        .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
+        .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
     };
     VkRenderPassCreateInfo pass_info = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
-        .attachmentCount = 1,
-        .pAttachments = &attachment,
+        .attachmentCount = 2,
+        .pAttachments = attachments,
         .subpassCount = 1,
         .pSubpasses = &subpass,
         .dependencyCount = 1,
@@ -754,11 +995,12 @@ static int create_swapchain(VkGfxEntry *entry)
     if (result != VK_SUCCESS)
         return EIO;
     for (uint32_t i = 0; i < entry->image_count; ++i) {
+        VkImageView fb_views[2] = { entry->views[i], entry->depth_view };
         VkFramebufferCreateInfo fb_info = {
             .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
             .renderPass = entry->render_pass,
-            .attachmentCount = 1,
-            .pAttachments = &entry->views[i],
+            .attachmentCount = 2,
+            .pAttachments = fb_views,
             .width = entry->extent.width,
             .height = entry->extent.height,
             .layers = 1
@@ -770,7 +1012,12 @@ static int create_swapchain(VkGfxEntry *entry)
     int pipeline_code = create_pipeline(entry);
     if (pipeline_code)
         return pipeline_code;
-    return create_overlay_pipeline(entry);
+    int overlay_code = create_overlay_pipeline(entry);
+    if (overlay_code)
+        return overlay_code;
+    if (entry->points_pipeline_layout)
+        return create_points_graphics_pipeline(entry);
+    return 0;
 }
 
 static void gfx_vk_destroy_compute_for_device(VkDevice dev);
@@ -783,9 +1030,9 @@ static int create_device(VkGfxEntry *entry)
         return EIO;
     VkApplicationInfo app = {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-        .pApplicationName = "bend-mem",
+        .pApplicationName = "bend-SDK",
         .applicationVersion = VK_MAKE_VERSION(1, 3, 2),
-        .pEngineName = "bend-mem",
+        .pEngineName = "bend-SDK",
         .engineVersion = VK_MAKE_VERSION(1, 3, 2),
         .apiVersion = VK_API_VERSION_1_0
     };
@@ -848,6 +1095,7 @@ static int create_device(VkGfxEntry *entry)
     free(devices);
     if (entry->physical_device == VK_NULL_HANDLE)
         return ENODEV;
+    gpu_limits_query(entry->physical_device, &entry->compute_limits);
     float priority = 1.0f;
     VkDeviceQueueCreateInfo queue_info = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
@@ -916,6 +1164,9 @@ int gfx_init(uint32_t window, uint32_t *out)
         memset(entry, 0, sizeof(*entry));
         entry->generation = generation;
         entry->window = native_window;
+        entry->cam_pitch = 0.35f;
+        entry->cam_distance = 3.5f;
+        entry->cam_fov_y = 0.8726646f; /* 50 degrees */
         int code = create_device(entry);
         if (code) {
             if (entry->device) vkDeviceWaitIdle(entry->device);
@@ -995,7 +1246,7 @@ int gfx_create_shader(uint32_t handle, const char *vertex_path, const char *frag
 int gfx_bind_instance_buffer(uint32_t handle, uint32_t buffer, uint32_t stride, uint32_t *out)
 {
     VkGfxEntry *entry = lookup(handle);
-    if (!entry || !out || buffer == 0 || stride != 64u)
+    if (!entry || !out || buffer == 0 || (stride != 64u && stride != 8u))
         return EINVAL;
     *out = 0;
     void *source = NULL;
@@ -1047,6 +1298,9 @@ int gfx_bind_instance_buffer(uint32_t handle, uint32_t buffer, uint32_t stride, 
     memcpy(entry->instance_map, source, size);
     entry->instance_size = size;
     entry->instance_stride = stride;
+    /* 64-byte instances are re-uploaded from the Bend buffer every frame; 8-byte particle words
+       stay device-resident so compute results are not overwritten by stale host data. */
+    entry->instance_upload = stride == 64u;
     entry->source_buffer = buffer;
     *out = buffer;
     return 0;
@@ -1137,7 +1391,7 @@ int gfx_begin_frame(uint32_t handle, float r, float g, float b, float a)
         return EIO;
     entry->current_image = image_index;
     entry->resize_pending = result == VK_SUBOPTIMAL_KHR;
-    if (entry->instance_map && entry->instance_size && entry->source_buffer) {
+    if (entry->instance_upload && entry->instance_map && entry->instance_size && entry->source_buffer) {
         void *source = NULL;
         size_t source_size = 0;
         uint32_t source_stride = 0;
@@ -1154,14 +1408,20 @@ int gfx_begin_frame(uint32_t handle, float r, float g, float b, float a)
     };
     if (vkBeginCommandBuffer(entry->command_buffer, &begin) != VK_SUCCESS)
         return EIO;
-    VkClearValue clear = { .color = { .float32 = { r, g, b, a } } };
+    VkClearValue clears[2];
+    clears[0].color.float32[0] = r;
+    clears[0].color.float32[1] = g;
+    clears[0].color.float32[2] = b;
+    clears[0].color.float32[3] = a;
+    clears[1].depthStencil.depth = 1.0f;
+    clears[1].depthStencil.stencil = 0;
     VkRenderPassBeginInfo pass = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
         .renderPass = entry->render_pass,
         .framebuffer = entry->framebuffers[image_index],
         .renderArea = { .offset = { 0, 0 }, .extent = entry->extent },
-        .clearValueCount = 1,
-        .pClearValues = &clear
+        .clearValueCount = 2,
+        .pClearValues = clears
     };
     vkCmdBeginRenderPass(entry->command_buffer, &pass, VK_SUBPASS_CONTENTS_INLINE);
     entry->frame_active = 1;
@@ -1188,6 +1448,195 @@ int gfx_draw_instanced(uint32_t handle, uint32_t shader, uint32_t buffer, uint32
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(entry->command_buffer, 0, 1, &entry->instance_buffer, &offset);
     vkCmdDraw(entry->command_buffer, 3, count, 0, 0);
+    return 0;
+}
+
+int gfx_create_points_pipeline(uint32_t handle, const char *vertex_path, const char *fragment_path, uint32_t *out)
+{
+    if (!out)
+        return EINVAL;
+    *out = 0;
+    VkGfxEntry *entry = lookup(handle);
+    if (!entry || !vertex_path || !fragment_path || entry->device == VK_NULL_HANDLE)
+        return EINVAL;
+    if (entry->points_pipeline_layout)
+        return EBUSY;
+
+    uint32_t *vs_code = NULL, *fs_code = NULL;
+    size_t vs_size = 0, fs_size = 0;
+    int rc = read_spirv(vertex_path, &vs_code, &vs_size);
+    if (rc)
+        return rc;
+    rc = read_spirv(fragment_path, &fs_code, &fs_size);
+    if (rc) {
+        free(vs_code);
+        return rc;
+    }
+    VkShaderModuleCreateInfo module_info = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+    module_info.codeSize = vs_size;
+    module_info.pCode = vs_code;
+    VkResult result = vkCreateShaderModule(entry->device, &module_info, NULL, &entry->points_vertex_module);
+    free(vs_code);
+    if (result != VK_SUCCESS) {
+        free(fs_code);
+        return EIO;
+    }
+    module_info.codeSize = fs_size;
+    module_info.pCode = fs_code;
+    result = vkCreateShaderModule(entry->device, &module_info, NULL, &entry->points_fragment_module);
+    free(fs_code);
+    if (result != VK_SUCCESS) {
+        destroy_points_resources(entry);
+        return EIO;
+    }
+
+    VkDescriptorSetLayoutBinding binding = {
+        .binding = 0,
+        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+        .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT
+    };
+    VkDescriptorSetLayoutCreateInfo set_layout_info = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .bindingCount = 1,
+        .pBindings = &binding
+    };
+    if (vkCreateDescriptorSetLayout(entry->device, &set_layout_info, NULL, &entry->points_desc_layout) != VK_SUCCESS) {
+        destroy_points_resources(entry);
+        return EIO;
+    }
+    VkPushConstantRange push_range = {
+        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
+        .offset = 0,
+        .size = sizeof(PointsPush)
+    };
+    VkPipelineLayoutCreateInfo layout_info = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = 1,
+        .pSetLayouts = &entry->points_desc_layout,
+        .pushConstantRangeCount = 1,
+        .pPushConstantRanges = &push_range
+    };
+    if (vkCreatePipelineLayout(entry->device, &layout_info, NULL, &entry->points_pipeline_layout) != VK_SUCCESS) {
+        destroy_points_resources(entry);
+        return EIO;
+    }
+    VkDescriptorPoolSize pool_size = {
+        .type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+        .descriptorCount = 1
+    };
+    VkDescriptorPoolCreateInfo pool_info = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .maxSets = 1,
+        .poolSizeCount = 1,
+        .pPoolSizes = &pool_size
+    };
+    if (vkCreateDescriptorPool(entry->device, &pool_info, NULL, &entry->points_desc_pool) != VK_SUCCESS) {
+        destroy_points_resources(entry);
+        return EIO;
+    }
+    VkDescriptorSetAllocateInfo alloc_info = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = entry->points_desc_pool,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &entry->points_desc_layout
+    };
+    if (vkAllocateDescriptorSets(entry->device, &alloc_info, &entry->points_desc_set) != VK_SUCCESS) {
+        destroy_points_resources(entry);
+        return EIO;
+    }
+
+    rc = create_points_graphics_pipeline(entry);
+    if (rc) {
+        destroy_points_resources(entry);
+        return rc;
+    }
+    *out = handle;
+    return 0;
+}
+
+static int gfx_is_finite(float v)
+{
+    return v - v == 0.0f;
+}
+
+int gfx_set_orbit_camera(uint32_t handle, float yaw, float pitch, float distance)
+{
+    VkGfxEntry *entry = lookup(handle);
+    if (!entry || !gfx_is_finite(yaw) || !gfx_is_finite(pitch) || !gfx_is_finite(distance) || distance <= 0.0f)
+        return EINVAL;
+    entry->camera_free = 0;
+    entry->cam_yaw = yaw;
+    entry->cam_pitch = pitch;
+    entry->cam_distance = distance;
+    return 0;
+}
+
+int gfx_set_free_camera(uint32_t handle, float x, float y, float z, float yaw, float pitch)
+{
+    VkGfxEntry *entry = lookup(handle);
+    if (!entry || !gfx_is_finite(x) || !gfx_is_finite(y) || !gfx_is_finite(z) ||
+        !gfx_is_finite(yaw) || !gfx_is_finite(pitch))
+        return EINVAL;
+    entry->camera_free = 1;
+    entry->cam_position[0] = x;
+    entry->cam_position[1] = y;
+    entry->cam_position[2] = z;
+    entry->cam_yaw = yaw;
+    entry->cam_pitch = pitch;
+    return 0;
+}
+
+int gfx_draw_points(uint32_t handle, uint32_t pipeline, uint32_t buffer, uint32_t count)
+{
+    VkGfxEntry *entry = lookup(handle);
+    if (!entry || !entry->frame_active || pipeline != handle || buffer != entry->source_buffer ||
+        !entry->points_pipeline || !entry->points_desc_set || !entry->instance_buffer ||
+        entry->instance_stride != 8u || count == 0u || (size_t)count * 8u > entry->instance_size)
+        return EINVAL;
+
+    /* The previous frame has finished (begin_frame waits on the fence), so the set is not in use. */
+    VkDescriptorBufferInfo buffer_info = {
+        .buffer = entry->instance_buffer,
+        .offset = 0,
+        .range = entry->instance_size
+    };
+    VkWriteDescriptorSet write = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .dstSet = entry->points_desc_set,
+        .dstBinding = 0,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+        .pBufferInfo = &buffer_info
+    };
+    vkUpdateDescriptorSets(entry->device, 1, &write, 0, NULL);
+
+    PointsPush push;
+    float aspect = entry->extent.height ? (float)entry->extent.width / (float)entry->extent.height : 1.0f;
+    if (entry->camera_free)
+        camera3d_free_view_proj(entry->cam_position, entry->cam_yaw, entry->cam_pitch,
+                                aspect, entry->cam_fov_y, push.view_proj);
+    else
+        camera3d_orbit_view_proj(entry->cam_yaw, entry->cam_pitch, entry->cam_distance,
+                                 aspect, entry->cam_fov_y, push.view_proj);
+    push.point_size = GFX_POINT_SIZE_PX;
+    memset(push.pad, 0, sizeof(push.pad));
+
+    VkViewport viewport = {
+        .x = 0.0f, .y = 0.0f,
+        .width = (float)entry->extent.width,
+        .height = (float)entry->extent.height,
+        .minDepth = 0.0f, .maxDepth = 1.0f
+    };
+    VkRect2D scissor = { .offset = { 0, 0 }, .extent = entry->extent };
+    vkCmdBindPipeline(entry->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, entry->points_pipeline);
+    vkCmdBindDescriptorSets(entry->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            entry->points_pipeline_layout, 0, 1, &entry->points_desc_set, 0, NULL);
+    vkCmdPushConstants(entry->command_buffer, entry->points_pipeline_layout,
+                       VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), &push);
+    vkCmdSetViewport(entry->command_buffer, 0, 1, &viewport);
+    vkCmdSetScissor(entry->command_buffer, 0, 1, &scissor);
+    vkCmdDraw(entry->command_buffer, count, 1, 0, 0);
     return 0;
 }
 
@@ -1263,8 +1712,8 @@ int gfx_shutdown(uint32_t handle)
         return EINVAL;
     vkDeviceWaitIdle(entry->device);
     destroy_swapchain(entry);
+    destroy_points_resources(entry);
     destroy_overlay_buffer(entry);
-    if (entry->instance_map) vkUnmapMemory(entry->device, entry->instance_memory);
     if (entry->instance_buffer) vkDestroyBuffer(entry->device, entry->instance_buffer, NULL);
     if (entry->instance_memory) vkFreeMemory(entry->device, entry->instance_memory, NULL);
     if (entry->vertex_module) vkDestroyShaderModule(entry->device, entry->vertex_module, NULL);
@@ -1309,7 +1758,30 @@ Term gfx_init_run(Env env, Term *args, IoWork *work)
     int code = gfx_init((uint32_t)args[0], &handle);
     return vk_result(env, work, handle, code);
 }
-static void __attribute__((constructor)) gfx_init_use(void) { io_eff(CID(init), gfx_init_run); }
+#ifndef CID____src_gfx_vk_init
+#define CID____src_gfx_vk_init UINT32_MAX
+#endif
+#ifndef CID____src_gfx_vk_begin_frame
+#define CID____src_gfx_vk_begin_frame UINT32_MAX
+#endif
+#ifndef CID____src_gfx_vk_create_shader
+#define CID____src_gfx_vk_create_shader UINT32_MAX
+#endif
+#ifndef CID____src_gfx_vk_bind_instance_buffer
+#define CID____src_gfx_vk_bind_instance_buffer UINT32_MAX
+#endif
+#ifndef CID____src_gfx_vk_draw_instanced
+#define CID____src_gfx_vk_draw_instanced UINT32_MAX
+#endif
+#ifndef CID____src_gfx_vk_end_frame
+#define CID____src_gfx_vk_end_frame UINT32_MAX
+#endif
+#ifndef CID____src_gfx_vk_shutdown
+#define CID____src_gfx_vk_shutdown UINT32_MAX
+#endif
+#if CID(init)
+static void __attribute__((constructor)) gfx_init_use(void) { uint32_t id = CID(init); if (id != UINT32_MAX) io_eff(id, gfx_init_run); }
+#endif
 Term gfx_begin_frame_run(Env env, Term *args, IoWork *work)
 {
     float values[4];
@@ -1320,7 +1792,9 @@ Term gfx_begin_frame_run(Env env, Term *args, IoWork *work)
     int code = gfx_begin_frame((uint32_t)args[0], values[0], values[1], values[2], values[3]);
     return vk_result(env, work, 0, code);
 }
-static void __attribute__((constructor)) gfx_begin_frame_use(void) { io_eff(CID(begin_frame), gfx_begin_frame_run); }
+#if CID(begin_frame)
+static void __attribute__((constructor)) gfx_begin_frame_use(void) { uint32_t id = CID(begin_frame); if (id != UINT32_MAX) io_eff(id, gfx_begin_frame_run); }
+#endif
 Term gfx_create_shader_run(Env env, Term *args, IoWork *work)
 {
     uint64_t vs_length = 0, fs_length = 0;
@@ -1337,7 +1811,9 @@ Term gfx_create_shader_run(Env env, Term *args, IoWork *work)
     free(fs);
     return vk_result(env, work, shader, code);
 }
-static void __attribute__((constructor)) gfx_create_shader_use(void) { io_eff(CID(create_shader), gfx_create_shader_run); }
+#if CID(create_shader)
+static void __attribute__((constructor)) gfx_create_shader_use(void) { uint32_t id = CID(create_shader); if (id != UINT32_MAX) io_eff(id, gfx_create_shader_run); }
+#endif
 Term gfx_bind_instance_buffer_run(Env env, Term *args, IoWork *work)
 {
     uint32_t binding = 0;
@@ -1345,26 +1821,75 @@ Term gfx_bind_instance_buffer_run(Env env, Term *args, IoWork *work)
                                         (uint32_t)args[2], &binding);
     return vk_result(env, work, binding, code);
 }
-static void __attribute__((constructor)) gfx_bind_instance_buffer_use(void) { io_eff(CID(bind_instance_buffer), gfx_bind_instance_buffer_run); }
+#if CID(bind_instance_buffer)
+static void __attribute__((constructor)) gfx_bind_instance_buffer_use(void) { uint32_t id = CID(bind_instance_buffer); if (id != UINT32_MAX) io_eff(id, gfx_bind_instance_buffer_run); }
+#endif
 Term gfx_draw_instanced_run(Env env, Term *args, IoWork *work)
 {
     int code = gfx_draw_instanced((uint32_t)args[0], (uint32_t)args[1],
                                   (uint32_t)args[2], (uint32_t)args[3]);
     return vk_result(env, work, 0, code);
 }
-static void __attribute__((constructor)) gfx_draw_instanced_use(void) { io_eff(CID(draw_instanced), gfx_draw_instanced_run); }
+#if CID(draw_instanced)
+static void __attribute__((constructor)) gfx_draw_instanced_use(void) { uint32_t id = CID(draw_instanced); if (id != UINT32_MAX) io_eff(id, gfx_draw_instanced_run); }
+#endif
+
+Term gfx_create_points_pipeline_run(Env env, Term *args, IoWork *work)
+{
+    uint64_t vs_length = 0, fs_length = 0;
+    char *vs = io_cstr(env, args[1], &vs_length);
+    char *fs = io_cstr(env, args[2], &fs_length);
+    if (!vs || !fs) {
+        free(vs);
+        free(fs);
+        return vk_result(env, work, 0, ENOMEM);
+    }
+    uint32_t pipeline = 0;
+    int code = gfx_create_points_pipeline((uint32_t)args[0], vs, fs, &pipeline);
+    free(vs);
+    free(fs);
+    return vk_result(env, work, pipeline, code);
+}
+#if CID(create_points_pipeline)
+static void __attribute__((constructor)) gfx_create_points_pipeline_use(void) { uint32_t id = CID(create_points_pipeline); if (id != UINT32_MAX) io_eff(id, gfx_create_points_pipeline_run); }
+#endif
+Term gfx_set_orbit_camera_run(Env env, Term *args, IoWork *work)
+{
+    float values[3];
+    for (int i = 0; i < 3; ++i) {
+        uint32_t bits = (uint32_t)args[i + 1];
+        memcpy(&values[i], &bits, sizeof(values[i]));
+    }
+    int code = gfx_set_orbit_camera((uint32_t)args[0], values[0], values[1], values[2]);
+    return vk_result(env, work, 0, code);
+}
+#if CID(set_orbit_camera)
+static void __attribute__((constructor)) gfx_set_orbit_camera_use(void) { uint32_t id = CID(set_orbit_camera); if (id != UINT32_MAX) io_eff(id, gfx_set_orbit_camera_run); }
+#endif
+Term gfx_draw_points_run(Env env, Term *args, IoWork *work)
+{
+    int code = gfx_draw_points((uint32_t)args[0], (uint32_t)args[1], (uint32_t)args[2], (uint32_t)args[3]);
+    return vk_result(env, work, 0, code);
+}
+#if CID(draw_points)
+static void __attribute__((constructor)) gfx_draw_points_use(void) { uint32_t id = CID(draw_points); if (id != UINT32_MAX) io_eff(id, gfx_draw_points_run); }
+#endif
 Term gfx_end_frame_run(Env env, Term *args, IoWork *work)
 {
     int code = gfx_end_frame((uint32_t)args[0]);
     return vk_result(env, work, 0, code);
 }
-static void __attribute__((constructor)) gfx_end_frame_use(void) { io_eff(CID(end_frame), gfx_end_frame_run); }
+#if CID(end_frame)
+static void __attribute__((constructor)) gfx_end_frame_use(void) { uint32_t id = CID(end_frame); if (id != UINT32_MAX) io_eff(id, gfx_end_frame_run); }
+#endif
 Term gfx_shutdown_run(Env env, Term *args, IoWork *work)
 {
     int code = gfx_shutdown((uint32_t)args[0]);
     return vk_result(env, work, 0, code);
 }
-static void __attribute__((constructor)) gfx_shutdown_use(void) { io_eff(CID(shutdown), gfx_shutdown_run); }
+#if CID(shutdown)
+static void __attribute__((constructor)) gfx_shutdown_use(void) { uint32_t id = CID(shutdown); if (id != UINT32_MAX) io_eff(id, gfx_shutdown_run); }
+#endif
 
 #ifndef CID____src_gfx_vk_create_compute_pipeline
 #define CID____src_gfx_vk_create_compute_pipeline UINT32_MAX
@@ -1403,12 +1928,14 @@ Term gfx_draw_rect_run(Env env, Term *args, IoWork *work)
                              (uint32_t)args[5]);
     return vk_result(env, work, 0, code);
 }
+#if CID(draw_rect)
 static void __attribute__((constructor)) gfx_draw_rect_use(void)
 {
     uint32_t id = CID(draw_rect);
     if (id != UINT32_MAX)
         io_eff(id, gfx_draw_rect_run);
 }
+#endif
 
 Term gfx_draw_text_run(Env env, Term *args, IoWork *work)
 {
@@ -1423,12 +1950,14 @@ Term gfx_draw_text_run(Env env, Term *args, IoWork *work)
     free(text);
     return vk_result(env, work, 0, code);
 }
+#if CID(draw_text)
 static void __attribute__((constructor)) gfx_draw_text_use(void)
 {
     uint32_t id = CID(draw_text);
     if (id != UINT32_MAX)
         io_eff(id, gfx_draw_text_run);
 }
+#endif
 
 Term gfx_draw_graph_run(Env env, Term *args, IoWork *work)
 {
@@ -1448,12 +1977,14 @@ Term gfx_draw_graph_run(Env env, Term *args, IoWork *work)
                           (const float *)samples, count);
     return vk_result(env, work, 0, code);
 }
+#if CID(draw_graph)
 static void __attribute__((constructor)) gfx_draw_graph_use(void)
 {
     uint32_t id = CID(draw_graph);
     if (id != UINT32_MAX)
         io_eff(id, gfx_draw_graph_run);
 }
+#endif
 
 static void vk_cmd_barrier_compute_to_draw(VkCommandBuffer cmd)
 {
@@ -1568,11 +2099,26 @@ static int gfx_vk_alloc_ssbo(VkGfxEntry *entry, VkDeviceSize size, VkBuffer *out
     return 0;
 }
 
+static VkDeviceSize gfx_vk_compute_bytes(VkDevice dev, uint32_t skip_slot, uint32_t skip_binding)
+{
+    VkDeviceSize total = 0;
+    for (uint32_t i = 0; i < GFX_VK_MAX_COMPUTE_PIPELINES; ++i) {
+        const GfxVkComputeSlot *slot = &g_vk_compute[i];
+        if (!slot->in_use || slot->device != dev) continue;
+        for (uint32_t b = 0; b < GFX_VK_MAX_COMPUTE_BINDINGS; ++b) {
+            if (i == skip_slot && b == skip_binding) continue;
+            if (slot->owned[b]) total += slot->sizes[b];
+        }
+    }
+    return total;
+}
+
 int gfx_create_compute_pipeline(uint32_t gfx, const char *spirv_path, uint32_t *out) {
     if (out) *out = 0u;
     if (!gfx || !spirv_path || !out) return EINVAL;
     VkGfxEntry *entry = lookup(gfx);
     if (!entry || entry->device == VK_NULL_HANDLE) return EINVAL;
+    if (gpu_limits_check_workgroup(&entry->compute_limits, GPU_COMPUTE_WORKGROUP_X) != 0) return ENOTSUP;
 
     uint32_t slot_idx = 0u;
     int found = 0;
@@ -1696,6 +2242,17 @@ int gfx_bind_compute_buffer(uint32_t gfx, uint32_t pipeline, uint32_t binding, u
     VkDeviceSize size = (VkDeviceSize)host_size;
     VkBuffer vk_buf = VK_NULL_HANDLE;
 
+    int shares_instance = entry->source_buffer == buffer && entry->instance_buffer != VK_NULL_HANDLE &&
+                          entry->instance_size >= size;
+    if (!shares_instance) {
+        VkDeviceSize instance_bytes = entry->instance_buffer ? (VkDeviceSize)entry->instance_size : 0;
+        VkDeviceSize in_use = gfx_vk_compute_bytes(entry->device, pipeline - 1u, binding) + instance_bytes;
+        int limit_rc = gpu_limits_check_binding(&entry->compute_limits, in_use, size);
+        if (limit_rc != 0) return limit_rc;
+    } else if (size > entry->compute_limits.max_storage_range) {
+        return ENOSPC;
+    }
+
     if (entry->source_buffer == buffer && entry->instance_buffer != VK_NULL_HANDLE && entry->instance_size >= size) {
         if (slot->owned[binding] && slot->buffers[binding] != VK_NULL_HANDLE) {
             vkDestroyBuffer(entry->device, slot->buffers[binding], NULL);
@@ -1751,10 +2308,11 @@ int gfx_bind_compute_buffer(uint32_t gfx, uint32_t pipeline, uint32_t binding, u
 
 int gfx_dispatch_compute(uint32_t gfx, uint32_t pipeline, uint32_t gx, uint32_t gy, uint32_t gz) {
     if (!gfx || !pipeline || pipeline > GFX_VK_MAX_COMPUTE_PIPELINES) return EINVAL;
-    if (gx == 0u || gy == 0u || gz == 0u) return EINVAL;
     VkGfxEntry *entry = lookup(gfx);
     GfxVkComputeSlot *slot = &g_vk_compute[pipeline - 1u];
     if (!entry || !slot->in_use || slot->device != entry->device) return EINVAL;
+    int limit_rc = gpu_limits_check_dispatch(&entry->compute_limits, gx, gy, gz);
+    if (limit_rc != 0) return limit_rc;
     if (entry->frame_active) return EBUSY;
     if (entry->command_pool == VK_NULL_HANDLE || entry->queue == VK_NULL_HANDLE) return EINVAL;
 
@@ -1853,12 +2411,14 @@ Term gfx_create_compute_pipeline_run(Env env, Term *args, IoWork *work)
     free(path);
     return vk_result(env, work, pipeline, code);
 }
+#if CID(create_compute_pipeline)
 static void __attribute__((constructor)) gfx_create_compute_pipeline_use(void)
 {
     uint32_t id = CID(create_compute_pipeline);
     if (id != UINT32_MAX)
         io_eff(id, gfx_create_compute_pipeline_run);
 }
+#endif
 
 Term gfx_bind_compute_buffer_run(Env env, Term *args, IoWork *work)
 {
@@ -1866,12 +2426,14 @@ Term gfx_bind_compute_buffer_run(Env env, Term *args, IoWork *work)
                                        (uint32_t)args[2], (uint32_t)args[3]);
     return vk_result(env, work, 0, code);
 }
+#if CID(bind_compute_buffer)
 static void __attribute__((constructor)) gfx_bind_compute_buffer_use(void)
 {
     uint32_t id = CID(bind_compute_buffer);
     if (id != UINT32_MAX)
         io_eff(id, gfx_bind_compute_buffer_run);
 }
+#endif
 
 Term gfx_dispatch_compute_run(Env env, Term *args, IoWork *work)
 {
@@ -1880,10 +2442,12 @@ Term gfx_dispatch_compute_run(Env env, Term *args, IoWork *work)
                                     (uint32_t)args[4]);
     return vk_result(env, work, 0, code);
 }
+#if CID(dispatch_compute)
 static void __attribute__((constructor)) gfx_dispatch_compute_use(void)
 {
     uint32_t id = CID(dispatch_compute);
     if (id != UINT32_MAX)
         io_eff(id, gfx_dispatch_compute_run);
 }
+#endif
 

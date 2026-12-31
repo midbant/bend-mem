@@ -145,3 +145,62 @@ def checked_mul_a(+a: Nat, +b: Nat, a_ok: Bool) -> MathResult:
 def checked_mul(+a: Nat, +b: Nat) -> MathResult:
 
   checked_mul_a(a, b, Nat.is_le(a, 4294967295n))
+
+def binary_header_magic_offset() -> Nat:
+  0n
+
+def binary_header_version_offset() -> Nat:
+  Nat.add(binary_header_magic_offset(), 4n)
+
+def binary_header_size_offset() -> Nat:
+  Nat.add(binary_header_version_offset(), 4n)
+
+def binary_header_crc32_offset() -> Nat:
+  Nat.add(binary_header_size_offset(), 8n)
+
+def binary_header_reserved_offset() -> Nat:
+  Nat.add(binary_header_crc32_offset(), 4n)
+
+def binary_header_size() -> Nat:
+  Nat.add(binary_header_reserved_offset(), 4n)
+
+def binary_payload_offset() -> Nat:
+  binary_header_size()
+
+def ring_next_boundary(+index: Nat, at_end: Bool) -> MathResult:
+  match at_end:
+    case True{}:
+      MathValid{0n}
+    case False{}:
+      MathValid{Nat.add(index, 1n)}
+
+def ring_next_valid(+index: Nat, +capacity: Nat, index_valid: Bool) -> MathResult:
+  match index_valid:
+    case False{}:
+      MathInvalid{}
+    case True{}:
+      ring_next_boundary(index, Nat.is_eq(Nat.add(index, 1n), capacity))
+
+def ring_next(+index: Nat, +capacity: Nat) -> MathResult:
+  match capacity:
+    case 0n:
+      MathInvalid{}
+    case 1n+p:
+      ring_next_valid(index, capacity, is_in_bounds(index, 1n, capacity))
+
+def ring_can_write(+count: Nat, +capacity: Nat) -> Bool:
+  match capacity:
+    case 0n:
+      False{}
+    case 1n+p:
+      Nat.is_le(Nat.add(count, 1n), capacity)
+
+def ring_can_read(+count: Nat) -> Bool:
+  match count:
+    case 0n:
+      False{}
+    case 1n+p:
+      True{}
+
+def ring_count_within_capacity(+count: Nat, +capacity: Nat) -> Bool:
+  Nat.is_le(count, capacity)

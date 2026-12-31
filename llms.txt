@@ -1,6 +1,14 @@
-# bend-mem
+# bend-SDK
 
-> Arena and fixed-size pool allocators, typed buffers, and ECS core for Bend 2; v1.2.0 (main @ 2a2876a).
+> Arena and fixed-size pool allocators, typed buffers, and ECS core for Bend 2; target release 2.0.0-alpha.2.
+
+## Migration from bend-mem
+
+The public project name is now bend-SDK. The GitHub repository remains
+`midbant/bend-mem`; there is no separate package registry name to change.
+Prefer `src/bend_sdk.bend` for the convenience module. The deprecated
+`src/bend_mem.bend` compatibility entrypoint and existing APIs remain
+available. Native C symbols and `BEND_MEM_*` identifiers are unchanged.
 
 ## Compiler
 
@@ -59,11 +67,51 @@ Windows uses `VirtualAlloc`/`VirtualFree`; POSIX uses `mmap`/`munmap`. The handl
 
 ## Commands
 
+- `make bflux-tests`: headless CPU BFlux tests (grid, collisions, raycast, invalid args).
 - `make test`: native tests, Bend tests, math proof checker, ECS test (`test_ecs`), and ECS example build/run (`example-ecs`); requires Bend 2.0.41.
+- `make asset-tests`: optional OBJ/glTF/PNG loader tests (pure C; no Bend or GPU).
+- `make audio-tests`: optional audio decode and headless mixer tests (pure C; no sound card).
+- `make headless-isolation`: verifies core/io/ecs test binaries link no asset or audio code.
 - `make bench`: default particle benchmark.
 - `BEND_MEM_BENCH_50M=1 make bench`: include the large case.
 - `build.bat`: native tests and Bend tests/proofs via WSL.
 - `build.bat bench`: benchmark via WSL.
+
+## Optional asset and audio modules
+
+- `native/asset_mesh.c`: glTF 2.0 and OBJ mesh loaders (CPU arrays; `asset_mesh_free`).
+- `native/asset_image.c`: PNG/JPEG decoding to RGBA8 or grey on the CPU (no GPU upload).
+- `native/audio.c`: miniaudio decoding to float32 and a playback engine; headless engines render manually.
+- Vendored libraries: `third_party/cgltf`, `third_party/stb`, `third_party/miniaudio`. Not linked by `make core/io/ecs`.
+- Paths are root-relative; `..`, absolute paths, and backslashes are rejected.
+
+## UI Engine and editor architecture
+
+The UI Engine is a native C renderer with a Bend-facing API:
+- `native/ui.h` / `native/ui.c`: public UI functions, immediate-mode widgets, input, command buffering, clipping, layout helpers, console and inspector.
+- `src/ui.bend`: Bend 2.0.41 IO wrappers for UI initialization, panels, viewport, text, styled text, controls, layout, console and inspector.
+- `native/ui_theme.h` / `native/ui_theme.c`: theme tokens and validation.
+- `native/ui_font_atlas.h`: ASCII 8x8 fallback atlas.
+- `native/ui_font_freetype.h` / `native/ui_font_freetype.c`: optional FreeType-backed ASCII font rasterization and metrics; Unicode and DPI scaling are not implemented.
+- `examples/ui_demo.bend` and `examples/ui_demo_vk.bend`: OpenGL and Vulkan UI demos. The demo contains placeholder editor panels; it is not yet a complete production editor or a fully integrated 3D scene editor.
+
+## AI integration and editor control
+
+The repository includes an MCP server at `tools/mcp/server.py`. It exposes allowlisted repository tools for tests, shader builds, GPU inspection, SDK documentation, asset scanning, proof verification, and example builds. `inspect_ui_api` provides read-only discovery of the current C and Bend UI APIs.
+
+Important current boundary: the MCP server does not yet control a running editor instance. Do not claim that an AI can currently move dock panels, edit scene objects, change Inspector properties, or invoke editor commands. Those capabilities require a separate authenticated runtime bridge between the editor process and the MCP server.
+
+Planned AI Editor Control Layer:
+- Read-only context first: editor state, active scene, selected object, open documents, panel layout, diagnostics and project metadata.
+- Explicit tool contracts for viewport, hierarchy, inspector, assets, console, build and docking operations.
+- Mutations must be structured, validated and auditable; arbitrary shell execution and unrestricted filesystem access are prohibited.
+- Destructive or project-wide changes require user approval. Code edits should be proposed as diffs and applied only after explicit confirmation.
+- Provider credentials belong in the user's secure local credential store and must never be committed or exposed through project context.
+- MCP tool descriptions and `llms.txt` must distinguish implemented capabilities from planned capabilities.
+
+## MCP server
+
+Run from the repository root with `python3 tools/mcp/server.py` (stdio, JSON-RPC 2.0, stdlib only). Tools: `run_tests`, `build_shaders`, `inspect_gpu_limits`, `run_1m_parity`, `read_sdk_docs` (topic `llms`, `readme`, `modules`, `examples`), `scan_assets` (models, textures, audio under a repository folder), `verify_proofs` (`bend PROOF.bend`), `build_app` (targets `app`, `ecs_turn_based`, `particles_bench`). Paths are relative to the repository root; `..`, absolute paths and unlisted targets are rejected. Details: `tools/mcp/README.md`.
 
 ## Game / PoC workflow
 
@@ -77,5 +125,7 @@ Windows uses `VirtualAlloc`/`VirtualFree`; POSIX uses `mmap`/`munmap`. The handl
 - Snapshot/rewind restoration in `gfx_ecs_demo` is currently verified without crashes, not via pixel-by-pixel GPU buffer diffing.
 - `clang` emits a non-fatal `-Wmacro-redefined` warning for `_GNU_SOURCE`.
 - Formal proofs cover only the pure `math_mem` functions and stated laws; they do not prove ECS, C FFI, or operating-system behavior.
+- BFlux (`native/bflux.{h,c}`) is CPU-only: spatial hash grid, sphere/plane/AABB/capsule particle collision, and sphere/plane/AABB raycast. GPU BFlux (OpenGL/Vulkan) is not implemented yet; raycast does not support capsules.
 - ECS behavior is checked by `tests/test_ecs.bend`, the `example-ecs` integration run, and CI.
 - Windows requires WSL for Bend 2; Bend itself is run in Linux CI.
+- Asset and audio modules are optional and not covered by CI. Audio playback to a sound device is untested; only decoding and headless rendering are verified.

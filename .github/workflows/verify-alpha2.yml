@@ -1,0 +1,52 @@
+name: bend-SDK alpha 2 UI verification
+
+on:
+  push:
+    branches:
+      - "feat/v2.0.0-alpha.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-alpha2:
+    name: verify-alpha2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang build-essential libglfw3-dev libgl1-mesa-dev mesa-common-dev libvulkan-dev vulkan-tools glslang-tools mesa-vulkan-drivers
+
+      - name: Install Bend 2
+        run: curl -fsSL https://bend-lang.com/install.sh | sh
+
+      - name: Add Bend to PATH
+        run: echo "$HOME/.bend/bin" >> "$GITHUB_PATH"
+
+      - name: Pin Bend compiler version
+        run: test "$(bend version)" = "bend 2.0.41"
+
+      - name: Compile native UI with strict C11 warnings
+        run: clang -std=c11 -O2 -Wall -Wextra -Werror -I native -c native/ui.c -o /tmp/ui.o
+
+      - name: Build core tests
+        run: make core
+
+      - name: Build I/O tests
+        run: make io
+
+      - name: Build ECS tests
+        run: make ecs
+
+      - name: Build and run headless native UI test
+        run: make CC=clang build/test_ui_native && ./build/test_ui_native
+
+      - name: Build OpenGL UI demo target
+        run: make build/ui_demo
+
+      - name: Build Vulkan UI demo target
+        run: make build/ui_demo_vk

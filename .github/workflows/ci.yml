@@ -1,7 +1,7 @@
-name: Bend and native tests
+name: bend-SDK and native tests
 
 concurrency:
-  group: bend-mem-${{ github.workflow }}-${{ github.ref }}
+  group: bend-sdk-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 on:
@@ -59,12 +59,25 @@ jobs:
       - name: Install Vulkan build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libglfw3-dev libvulkan-dev glslang-tools
+          sudo apt-get install -y libglfw3-dev libvulkan-dev glslang-tools mesa-vulkan-drivers libfreetype-dev fonts-dejavu-core
       - name: Build and test project
         run: BEND="$HOME/.bend/bin/bend" make test
+      - name: Build immediate mode UI demos (OpenGL and Vulkan)
+        run: |
+          BEND="$HOME/.bend/bin/bend" make build/ui_demo
+          BEND="$HOME/.bend/bin/bend" make build/ui_demo_vk
       - name: Build Vulkan backend
         run: BEND="$HOME/.bend/bin/bend" make gfx-vk
       - name: Build GPU Compute 100k showcase
         run: BEND="$HOME/.bend/bin/bend" make gpu-compute-100k
       - name: Compile Vulkan C backend with strict warnings
         run: clang -std=c11 -Wall -Wextra -Werror -O2 -I native -c native/gfx_vk.c -o build/gfx_vk_strict.o
+      - name: Validate GLSL shaders with glslangValidator
+        run: |
+          glslangValidator --version
+          make shaders
+      - name: Run 1M uvec2 GPU parity test on Vulkan (lavapipe)
+        run: |
+          make gpu-1m-test
+      - name: Build GPU Compute 1M showcase
+        run: BEND="$HOME/.bend/bin/bend" make gpu-compute-1m

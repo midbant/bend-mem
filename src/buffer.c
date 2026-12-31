@@ -49,6 +49,7 @@ static uint32_t buffer_width(uint32_t kind)
         case 1: return 1;
         case 2: return 3;
         case 3: return 16;
+        case 4: return 2;
         default: return 0;
     }
 }
@@ -65,6 +66,8 @@ Term buffer_create_run(Env e, Term* f, IoWork* w)
         kind = 2;
     else if (f[0] == term_pak(CID(BufferMat4), 0))
         kind = 3;
+    else if (f[0] == term_pak(CID(BufferUVec2), 0))
+        kind = 4;
     else
         return buffer_result(e, w, 0, EINVAL);
     uint32_t count = (uint32_t)f[1];
