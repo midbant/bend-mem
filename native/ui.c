@@ -952,7 +952,9 @@ int ui_splitter(uint32_t handle, uint32_t key, float x, float y,
     if (state->value > maximum)
         state->value = maximum;
 
-    BendUiRect bounds = { x, y, width, height };
+    float draw_x = vertical != 0u ? state->value - width * 0.5f : x;
+    float draw_y = vertical != 0u ? y : state->value - height * 0.5f;
+    BendUiRect bounds = { draw_x, draw_y, width, height };
     int hovered = ui_point_in_rect(ui->mouse_x, ui->mouse_y, bounds) &&
                   ui_point_in_rect(ui->mouse_x, ui->mouse_y, ui_current_clip(ui)) &&
                   !ui_point_in_rect(ui->mouse_x, ui->mouse_y, ui->overlay_block);
@@ -987,7 +989,7 @@ int ui_splitter(uint32_t handle, uint32_t key, float x, float y,
     }
     uint32_t color = state->dragging ? ui->theme.accent :
                      (hovered ? ui->theme.surface_hover : ui->theme.border);
-    code = ui_add_rect(ui, x, y, width, height, color);
+    code = ui_add_rect(ui, draw_x, draw_y, width, height, color);
     *out_value = state->value;
     return code;
 }
