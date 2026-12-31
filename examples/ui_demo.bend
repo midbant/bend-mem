@@ -387,7 +387,7 @@ def draw_frame(+ui: U32, +W: F32, +H: F32, +dt: F32, +ed: Editor) -> IO(Editor):
     Unit <- IO.try(Unit, Ui.panel(ui, 0.0, 0.0, W, H, 252843775))
     +e1: Editor <- top_bar(ui, W, ed, ms_text, fps_text)
     +left_edge: F32 <- IO.try(F32, Ui.splitter(ui, 101, 281.0, 62.0, 6.0, F32.sub(H, 100.0), 1, 284.0, 220.0, 420.0))
-    +right_edge: F32 <- IO.try(F32, Ui.splitter(ui, 102, F32.sub(W, 355.0), 62.0, 6.0, F32.sub(H, 100.0), 1, F32.sub(W, 352.0), F32.sub(W, 520.0), F32.sub(W, 280.0)))
+    +right_edge: F32 <- IO.try(F32, Ui.splitter(ui, 102, F32.sub(W, 355.0), 62.0, 6.0, F32.sub(H, 100.0), 1, F32.sub(W, 352.0), F32.sub(W, 520.0), F32.sub(W, 344.0)))
     Unit <- left_panel(ui, H, left_edge)
     +e2: Editor <- center(ui, W, H, left_edge, right_edge, e1, ms_text, fps_text)
     +e3: Editor <- right_panel(ui, W, H, right_edge, e2, ms_text, fps_text)
